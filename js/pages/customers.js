@@ -1,4 +1,4 @@
-// MÜŞTƏRİLƏR — korporativ müştərilər, avans / nisyə, avtomobillər (QR kart), talonlar, satış qaimələri, üzləşmə aktı.
+// MÜŞTƏRİLƏR — korporativ müştərilər, avans / nisyə, avtomobillər (QR kart), talonlar, satış qaimələri, üzləşmə aktı..
 import { rpc } from "../api.js";
 import { esc, notice, emptyBox, openModal, toast, busy, icon, $, formData, loadScript } from "../ui.js";
 import { fmtNum, fmtMoney, fmtPrice, fmtDateTime, isNeg, add } from "../format.js";

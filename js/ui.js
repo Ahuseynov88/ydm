@@ -87,6 +87,10 @@ const P = {
   upload: '<path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v4h16v-4"/>',
   pin: '<path d="M12 21s-7-6.2-7-11a7 7 0 1 1 14 0c0 4.8-7 11-7 11Z"/><circle cx="12" cy="10" r="2.5"/>',
   print: '<path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/>',
+  ticket: '<path d="M3 8a2 2 0 0 0 2-2h14a2 2 0 0 0 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 0-2 2H5a2 2 0 0 0-2-2v-2a2 2 0 0 0 0-4Z"/><path d="M13 6v2M13 11v2M13 16v2"/>',
+  building: '<path d="M4 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16"/><path d="M16 9h2a2 2 0 0 1 2 2v10"/><path d="M8 7h4M8 11h4M8 15h4M2 21h20"/>',
+  scan: '<path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 12h10"/>',
+  car: '<path d="M5 17h14v-5l-2-5H7l-2 5v5Z"/><path d="M5 12h14"/><circle cx="8" cy="17" r="2"/><circle cx="16" cy="17" r="2"/>',
 };
 export function icon(name, cls = "ic") {
   return `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[name] ?? ""}</svg>`;
@@ -100,4 +104,22 @@ export function loadScript(src) {
     sc.src = src; sc.onload = ok; sc.onerror = () => fail(new Error("Fayl yüklənmədi: " + src));
     document.head.appendChild(sc);
   }));
+}
+
+/** Ayrıca sənədi çap edir (talonlar, kart, qaimə, akt) — görünməz çərçivədə, səhifəyə toxunmadan */
+export function printDoc(title, bodyHtml, css = "") {
+  const f = document.createElement("iframe");
+  f.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0";
+  document.body.appendChild(f);
+  const d = f.contentDocument;
+  d.open();
+  d.write(`<!DOCTYPE html><html lang="az"><head><meta charset="utf-8"><title>${esc(title)}</title><style>
+    *{box-sizing:border-box} body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:#0f172a;margin:0;padding:12mm;font-size:12px}
+    h1{font-size:18px;margin:0 0 4px} table{border-collapse:collapse;width:100%} th,td{border:1px solid #94a3b8;padding:4px 6px;text-align:left}
+    th{background:#f1f5f9} .num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap} .muted{color:#475569} .bold{font-weight:700}
+    @page{size:A4;margin:0} ${css}</style></head><body>${bodyHtml}</body></html>`);
+  d.close();
+  const go = () => { f.contentWindow.focus(); f.contentWindow.print(); setTimeout(() => f.remove(), 60000); };
+  const imgs = [...d.images];
+  if (!imgs.length) setTimeout(go, 50); else Promise.all(imgs.map((i) => i.complete ? 1 : new Promise((r) => { i.onload = i.onerror = r; }))).then(go);
 }

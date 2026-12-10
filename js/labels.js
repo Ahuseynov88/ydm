@@ -12,6 +12,9 @@ export const ACTIONS = {
   ATTENDANCE_IN: "Gəliş (QR)", ATTENDANCE_OUT: "Gediş (QR)", ATTENDANCE_MARK: "Davamiyyət qeydi", PIN_SET: "PIN təyin edildi",
   FIN_INCOME: "Xəzinə: gəlir", FIN_EXPENSE: "Xəzinə: xərc", FIN_TRANSFER: "Xəzinə: köçürmə", FIN_OPENING: "Xəzinə: ilkin qalıq",
   FIN_CUSTOMER_RECEIPT: "Müştəridən ödəniş", FIN_SUPPLIER_PAYMENT: "Təchizatçıya ödəniş", FIN_POS_TO_BANK: "POS → bank", FIN_CANCEL: "Xəzinə: ləğv",
+  COUPON_BATCH: "Talon dəsti satıldı", COUPON_BATCH_CANCEL: "Talon dəsti ləğv edildi", COUPON_VOID: "Talon ləğv edildi",
+  COUPON_REDEEM: "Talonla yanacaq", VEHICLE_FILL: "Avtomobil kartı ilə yanacaq", CARD_RENEW: "Kart yeniləndi",
+  SALES_INVOICE: "Satış qaiməsi", SALES_INVOICE_CANCEL: "Satış qaiməsi ləğv edildi",
 };
 export const ENTITIES = {
   station: "Məntəqə", fuel_type: "Yanacaq növü", tank: "Çən", dispenser: "Kalonka", nozzle: "Tapança", employee: "İşçi",
@@ -19,6 +22,7 @@ export const ENTITIES = {
   supplier: "Təchizatçı", purchase: "Alış qaiməsi",
   payment: "Nağdsız ödəniş", expense: "Xərc", settlement: "Hesablaşma", attendance: "Davamiyyət", customer: "Müştəri",
   fin_transaction: "Xəzinə əməliyyatı", fin_account: "Pul hesabı", fin_category: "Xəzinə kateqoriyası",
+  vehicle: "Avtomobil", coupon_batch: "Talon dəsti", coupon: "Talon", sales_invoice: "Satış qaiməsi",
 };
 
 export const PAY_KIND = { CARD: "Kart (POS)", COUPON: "Talon", CREDIT: "Nisyə" };
@@ -27,3 +31,5 @@ export const TANK_KIND = {
   OPENING: "İlkin qalıq", RECEIPT: "Qəbul (qaimə)", SALE: "Kalonka satışı", TRANSFER_OUT: "Köçürmə (çıxış)", TRANSFER_IN: "Köçürmə (giriş)",
   DRAIN: "Boşaltma", DIRECT_SALE: "Çəndən birbaşa satış", ADJUSTMENT: "Ölçmə fərqi",
 };
+export const PAY_SOURCE = { MANUAL: "", COUPON_QR: "QR talon", VEHICLE: "Avtomobil kartı" };
+export const PAY_MODE = { PREPAID: "Avans", CREDIT: "Nisyə" };

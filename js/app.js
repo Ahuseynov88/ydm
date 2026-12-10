@@ -12,6 +12,7 @@ export function logoHtml(size = 36) {
 const ROUTES = [
   ["/", "İdarə paneli", "dashboard", ["dashboard.view"], "dashboard"],
   ["/sayqaclar", "Sayğaclar", "pump", ["meter.write"], "meters"],
+  ["/oxut", "Talon / kart oxut", "scan", ["scan.use"], "scan"],
   ["/novbeler", "Növbələr", "clock", ["shift.manage", "reports.view"], "shifts"],
   ["/hesablasma", "Hesablaşma", "wallet", ["settlement.manage"], "settlement"],
   ["/davamiyyet", "Davamiyyət", "qr", ["attendance.view"], "attendance"],
@@ -19,6 +20,8 @@ const ROUTES = [
   ["/cenler", "Çənlər", "tank", ["tank.view"], "tanks"],
   ["/qaimeler", "Alış qaimələri", "truck", ["purchase.manage"], "purchases"],
   ["/xezine", "Xəzinə", "wallet", ["finance.view"], "finance"],
+  ["/musteriler", "Müştərilər", "building", ["customer.view"], "customers"],
+  ["/talonlar", "QR talonlar", "ticket", ["coupon.manage"], "coupons"],
   ["/avadanliq", "Avadanlıq", "settings2", ["equipment.manage"], "equipment"],
   ["/isciler", "İşçilər", "users", ["employees.view"], "employees"],
   ["/istifadeciler", "İstifadəçilər və rollar", "shield", ["users.manage"], "users"],

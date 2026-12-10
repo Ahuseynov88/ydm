@@ -1,7 +1,7 @@
 // İdarə paneli — bütün rəqəmlər real satışlardan (bağlanmış satış dövrlərindən) yığılır.
 import { rpc } from "../api.js";
 import { esc, notice } from "../ui.js";
-import { fmtMoney, fmtNum, fmtPrice, fmtDateTime, add } from "../format.js";
+import { fmtMoney, fmtNum, fmtPrice, fmtDateTime, add, subtract, isNeg } from "../format.js";
 import { ACTIONS, ENTITIES } from "../labels.js";
 
 export async function render(root, ctx) {
@@ -21,6 +21,33 @@ export async function render(root, ctx) {
       <div class="card pad-l"><div class="stat-label">Qüvvədə olan qiymətlər</div>
         ${d.prices.length ? d.prices.map((p) => `<div class="kv" style="font-size:14px;color:var(--text)"><span><span class="dot" style="background:${esc(p.color)}"></span>${esc(p.fuel_name)}</span><span class="mono bold">${fmtPrice(p.price)}</span></div>`).join("") : `<div class="muted small">Qiymət yoxdur</div>`}</div>
     </div>
+    ${(() => { const c = d.closed_today; const cash = subtract(c.sales, add([c.card, c.coupon, c.credit], 2), 2);
+      return `<div class="grid g4" style="margin-top:16px">
+      <div class="card pad-l"><div class="stat-label">Bu gün bağlanan növbələr (${c.shifts})</div>
+        <div class="kv" style="font-size:14px;color:var(--text)"><span>Nağd</span><span class="mono bold">${fmtMoney(cash)}</span></div>
+        <div class="kv"><span>Kart (POS)</span><span class="mono">${fmtMoney(c.card)}</span></div>
+        <div class="kv"><span>Talon</span><span class="mono">${fmtMoney(c.coupon)}</span></div>
+        <div class="kv"><span>Nisyə</span><span class="mono">${fmtMoney(c.credit)}</span></div></div>
+      <div class="card pad-l"><div class="stat-label">İşçilərin kəsir / artıq qalığı</div>
+        ${d.employee_balances.length ? d.employee_balances.map((b) => `<div class="kv" style="font-size:13px;color:var(--text)"><span>${esc(b.name)}</span>
+          <span class="mono bold" style="color:${isNeg(b.balance) ? "var(--err)" : "var(--warn)"}">${fmtMoney(b.balance)}</span></div>`).join("") : `<div class="small muted">Kəsir və artıq yoxdur</div>`}</div>
+      <div class="card pad-l"><div class="stat-label">Bugünkü davamiyyət</div>
+        <div class="stat-value mono">${d.attendance_today.present} / ${d.attendance_today.total}</div>
+        <div class="small muted">Gecikən: ${d.attendance_today.late} · Qayıb: ${d.attendance_today.absent}</div>
+        ${ctx.can("attendance.view") ? `<a class="small bold" href="#/davamiyyet">Davamiyyətə keç →</a>` : ""}</div>
+      <div class="card pad-l"><div class="stat-label">Hesablaşma</div>
+        <div class="small muted" style="margin:6px 0">İşçi üzrə satış, nağdsız ödənişlər, xərclər və təhvil</div>
+        ${ctx.can("settlement.manage") ? `<a class="small bold" href="#/hesablasma">Hesablaşmaya keç →</a>` : ""}</div>
+    </div>`; })()}
+    ${d.accounts?.length ? `<div class="card pad-l" style="margin-top:16px"><div class="row"><h2 style="flex:1">Pul qalıqları</h2><a class="small bold" href="#/xezine">Xəzinəyə keç →</a></div>
+      <div class="grid g4" style="margin-top:12px">${d.accounts.map((a) => `<div><div class="small muted">${esc(a.name)}</div>
+        <div class="mono bold" style="font-size:18px;color:${isNeg(a.balance) ? "var(--err)" : "var(--text)"}">${fmtMoney(a.balance)}</div></div>`).join("")}</div></div>` : ""}
+    ${d.tanks.length ? `<div class="card pad-l" style="margin-top:16px"><div class="row"><h2 style="flex:1">Çən qalıqları</h2>${ctx.can("tank.view") ? `<a class="small bold" href="#/cenler">Çənlərə keç →</a>` : ""}</div>
+      <div class="grid g4" style="margin-top:12px">${d.tanks.map((t) => { const pct = Math.max(0, Math.min(100, (Number(t.balance) / Number(t.capacity_l)) * 100)); return `
+        <div class="row" style="gap:12px"><div class="tank-gauge" style="height:64px;width:28px"><div style="height:${pct}%;background:${esc(t.color)}"></div></div>
+          <div><div class="bold">${esc(t.name)}</div><div class="small muted">${esc(t.fuel_name)}</div>
+          <div class="mono bold" style="color:${isNeg(t.balance) ? "var(--err)" : pct < 15 ? "var(--warn)" : "var(--text)"}">${fmtNum(t.balance, 0)} L</div>
+          <div class="small faint">${pct.toFixed(0)}% · ${fmtNum(t.capacity_l, 0)} L</div></div></div>`; }).join("")}</div></div>` : ""}
     <div class="split" style="margin-top:16px">
       <div class="card pad-l"><h2 style="margin-bottom:16px">Son 7 günün satışı</h2>
         <div class="bars">${d.daily.map((x) => `
@@ -45,5 +72,5 @@ export async function render(root, ctx) {
       <div class="card pad-l"><h2 style="margin-bottom:12px">Son əməliyyatlar</h2>
         ${d.recent.length ? d.recent.map((a) => `<div class="kv" style="font-size:13px"><span style="color:var(--text)">${esc(a.who ?? "—")} · <span class="muted">${esc(ACTIONS[a.action] ?? a.action)} · ${esc(ENTITIES[a.entity] ?? a.entity)}</span></span><span class="faint" style="white-space:nowrap">${fmtDateTime(a.at)}</span></div>`).join("") : `<div class="muted small">Əməliyyat yoxdur</div>`}</div>
     </div>
-    <p class="small faint" style="margin-top:24px">Nağd, kart, talon və nisyə bölgüsü, çən qalıqları, gəlir-xərc və müştəri borcları müvafiq modullar qurulduqca (Mərhələ 2–5) bu panelə əlavə olunacaq.</p>`;
+    <p class="small faint" style="margin-top:24px">Kassa və bank qalıqları, gəlir-xərc və müştəri borcları Mərhələ 4–5-də bu panelə əlavə olunacaq.</p>`;
 }

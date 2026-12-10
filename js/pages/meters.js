@@ -138,7 +138,7 @@ export function previewHtml(p) {
         <td class="num mono">${fmtNum(r.diff, 3)}</td><td class="num mono">${fmtNum(r.price, 2)}</td><td class="num mono bold">${fmtNum(r.amount, 2)}</td></tr>`).join("")}</tbody>
       <tfoot>${p.by_fuel.map((f) => `<tr><td colspan="4">${esc(f.fuel_name)} cəmi</td><td class="num mono">${fmtNum(f.liters, 3)}</td><td colspan="2"></td><td class="num mono">${fmtNum(f.price, 2)}</td><td class="num mono">${fmtNum(f.amount, 2)}</td></tr>`).join("")}</tfoot>
     </table></div>
-    <p class="small muted" style="padding:0 16px 12px;margin:0">Hesablama hələ saxlanılmayıb. Nağd/kart/talon/nisyə bölgüsü Mərhələ 2-də (növbə hesablaşması) əlavə olunacaq.</p>
+    <p class="small muted" style="padding:0 16px 12px;margin:0">Hesablama hələ saxlanılmayıb. Növbə bağlanandan sonra işçi üzrə nağd/kart/talon/nisyə bölgüsü "Hesablaşma" bölməsində aparılır.</p>
   </div>`;
 }
 

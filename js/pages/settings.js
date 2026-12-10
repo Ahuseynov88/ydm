@@ -10,6 +10,8 @@ const LABELS = {
   meter_mismatch_tolerance_l: "Elektron–manual icazəli fərq (litr)",
   shift_start_time: "Növbənin başlama saatı",
   shift_length_hours: "Növbənin müddəti (saat)",
+  attendance_grace_minutes: "Gecikmə sayılmayan müddət (dəqiqə)",
+  pos_commission_rate: "POS bank xidmət haqqı (0.015 = 1,5%)",
 };
 
 export async function render(root) {

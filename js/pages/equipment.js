@@ -49,7 +49,7 @@ export async function render(root, ctx) {
           <div class="row">${icon("tank")}<span class="bold" style="flex:1">${esc(t.name)}</span>${badge(t.active)}</div>
           <div style="margin-top:8px"><span class="dot" style="background:${esc(f?.color)}"></span>${esc(f?.name)}</div>
           <div class="small muted">Tutum: ${fmtNum(t.capacity_l, 0)} L</div>
-          <div class="small faint">Qalıq uçotu Mərhələ 3-də (anbar modulu)</div>
+          <a class="small bold" href="#/cenler">Qalıq və hərəkətlər →</a>
           <div class="row" style="margin-top:12px">${actions("tank", t)}</div>
         </div>`; }).join("")}</div>`}`;
   } else if (tab === "fuels") {

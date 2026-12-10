@@ -29,7 +29,7 @@ export async function render(root, ctx) {
         <li>Bütün tapançaların cari göstəricilərini yazın (cari dövr bağlanır).</li>
         <li>Satış köhnə qiymətlə hesablanır və saxlanılır.</li>
         <li>Yeni qiymət aktivləşir, yeni satış dövrü eyni göstəricilərdən başlayır.</li>
-        <li>Nisyə, talon və kart satışlarının dövr üzrə bölgüsü Mərhələ 2-də əlavə olunacaq.</li>`
+        <li>Kart, talon və nisyə satışları "Hesablaşma" bölməsində işçi üzrə yazılır; açar satışları hər dövrün öz qiyməti ilə hesablanır.</li>`
         : `<li>Açıq növbə yoxdur — yeni qiymət dərhal qüvvəyə minir.</li>`}</ol>
       <div class="grid g4">${d.fuels.map((f) => `
         <label class="field"><span class="label">${esc(f.name)} — yeni qiymət (₼/L)</span>

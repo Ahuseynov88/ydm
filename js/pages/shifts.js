@@ -7,7 +7,7 @@ const REASON = { SHIFT_START: "Növbənin başlanğıcı", PRICE_CHANGE: "Qiymə
 
 export async function render(root, ctx, path) {
   const id = path.split("/")[2];
-  if (id) return detail(root, id);
+  if (id) return detail(root, id, ctx);
   const list = await rpc("api_shifts", { p_station: ctx.station.id });
   root.innerHTML = `
     <div class="page-head"><div><h1>Növbələr</h1><p>${esc(ctx.station.name)} · son 100 növbə</p></div>
@@ -22,14 +22,14 @@ export async function render(root, ctx, path) {
       </a>`).join("")}</div>`}`;
 }
 
-async function detail(root, id) {
+async function detail(root, id, ctx) {
   const d = await rpc("api_shift_detail", { p_id: id });
   const s = d.shift;
   const tl = add(d.periods.map((p) => p.liters), 3), ta = add(d.periods.map((p) => p.amount), 2);
   root.innerHTML = `
     <div class="page-head"><div><h1>Növbə: ${fmtDateTime(s.opened_at)}</h1>
       <p>Bitmə: ${fmtDateTime(s.closed_at)} · ${esc((s.employees ?? []).join(", "))}${s.note ? " · " + esc(s.note) : ""}</p></div>
-      <a class="btn ghost" href="#/novbeler">← Geri</a></div>
+      <div class="row">${ctx.can("settlement.manage") ? `<a class="btn" href="#/hesablasma/${s.id}">Hesablaşma →</a>` : ""}<a class="btn ghost" href="#/novbeler">← Geri</a></div></div>
     <div class="grid g3">
       <div class="card pad"><div class="stat-label">Cəmi litr</div><div class="stat-value mono">${fmtNum(tl, 3)} L</div></div>
       <div class="card pad"><div class="stat-label">Cəmi satış</div><div class="stat-value mono">${fmtMoney(ta)}</div></div>

@@ -1,7 +1,7 @@
 // İŞÇİLƏR — fərdi açar nömrələri satışın işçi üzrə bölgüsü üçün istifadə olunur.
 import { rpc } from "../api.js";
 import { esc, notice, badge, emptyBox, openModal, toast, busy, icon, $, formData } from "../ui.js";
-import { fmtDate } from "../format.js";
+import { fmtDate, fmtMoney, isZero, isNeg } from "../format.js";
 
 export async function render(root, ctx) {
   const list = await rpc("api_employees", { p_station: ctx.station.id });
@@ -27,6 +27,9 @@ export async function render(root, ctx) {
           <div><div class="faint">Açar</div><div class="mono bold">${esc(r.key_number || "—")}</div></div>
           <div><div class="faint">İşə başlama</div><div>${fmtDate(r.hire_date)}</div></div>
           <div><div class="faint">Növbə sayı</div><div class="bold">${r.shift_count}</div></div>
+          <div><div class="faint">Davamiyyət PIN</div><div>${r.has_pin ? "✓ təyin edilib" : `<span style="color:var(--warn)">yoxdur</span>`}</div></div>
+          <div style="grid-column:span 2"><div class="faint">Kəsir / artıq qalığı</div>
+            <div class="mono bold" style="color:${isZero(r.balance) ? "var(--muted)" : isNeg(r.balance) ? "var(--err)" : "var(--warn)"}">${fmtMoney(r.balance)}</div></div>
         </div>
       </button>`).join("")}</div>`;
     root.querySelectorAll("[data-id]").forEach((b) => b.onclick = () => edit(list.find((x) => x.id === b.dataset.id)));
@@ -49,6 +52,8 @@ export async function render(root, ctx) {
           <label class="field"><span class="label">İşə başlama tarixi</span><input class="input" type="date" name="hire_date" value="${v("hire_date")}"></label>
           <label class="field"><span class="label">Fərdi açar nömrəsi</span><input class="input mono" name="key_number" value="${v("key_number")}"></label>
         </div>
+        <label class="field"><span class="label">Davamiyyət PIN-i (4–6 rəqəm)</span><input class="input mono" name="pin" inputmode="numeric" maxlength="6" autocomplete="off"
+          placeholder="${row?.has_pin ? "Təyin edilib — dəyişmək üçün yeni PIN yazın" : "QR ilə gəliş-gediş üçün"}"><span class="hint">İşçi QR kodu oxudanda bu PIN-i yazır. PIN-i işçiyə şəxsən bildirin.</span></label>
         <label class="field"><span class="label">Maaş qaydası</span><input class="input" name="salary_rule" value="${v("salary_rule")}"><span class="hint">Məs.: növbəyə 40 ₼. Avtomatik maaş hesabı Mərhələ 6-da qoşulacaq.</span></label>
         <div id="fmsg"></div>
         <button class="btn block">Yadda saxla</button>
@@ -59,7 +64,12 @@ export async function render(root, ctx) {
         f.onsubmit = (e) => {
           e.preventDefault();
           busy(f.querySelector("button"), async () => {
-            try { await rpc("api_save_employee", { p_id: row?.id ?? null, p_data: formData(f) }); close(); toast("Yadda saxlanıldı"); render(root, ctx); }
+            try {
+              const v = formData(f); const pin = v.pin; delete v.pin;
+              const id = await rpc("api_save_employee", { p_id: row?.id ?? null, p_data: v });
+              if (pin) await rpc("api_employee_pin", { p_employee: id, p_pin: pin });
+              close(); toast("Yadda saxlanıldı"); render(root, ctx);
+            }
             catch (err) { m.innerHTML = notice("error", err.message); }
           });
         };

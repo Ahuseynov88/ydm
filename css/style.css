@@ -31,7 +31,7 @@ a { color: var(--brand); text-decoration: none; }
 
 /* ─── Yerləşmə ─── */
 .layout { min-height: 100vh; }
-.sidebar { position: fixed; inset: 0 auto 0 0; width: 256px; background: var(--card); border-right: 1px solid var(--border); display: flex; flex-direction: column; z-index: 30; transition: transform .2s; }
+.sidebar { position: fixed; inset: 0 auto 0 0; width: 256px; background: var(--card); border-right: 1px solid var(--border); display: flex; flex-direction: column; z-index: 30; transition: transform .2s; overflow-y: auto; overscroll-behavior: contain; }
 .brand { display: flex; align-items: center; gap: 12px; height: 64px; padding: 0 20px; }
 .logo { width: 36px; height: 36px; border-radius: 12px; background: var(--brand); color: #fff; display: grid; place-items: center; font-weight: 900; overflow: hidden; flex: none; position: relative; }
 .logo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: var(--card); }

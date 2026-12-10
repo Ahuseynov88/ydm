@@ -1,6 +1,7 @@
 // İSTİFADƏÇİLƏR VƏ ROLLAR — hər rolun icazələri ayrıca tənzimlənir.
 import { rpc } from "../api.js";
 import { esc, notice, badge, openModal, toast, busy, icon, $, formData } from "../ui.js";
+import { canDelete, askDelete } from "../actions.js";
 import { fmtDateTime } from "../format.js";
 
 let tab = "users";
@@ -59,7 +60,8 @@ export async function render(root, ctx) {
         <div id="fmsg"></div>
         <button class="btn block">Yadda saxla</button>
         ${u ? `<div class="form-grid"><button type="button" class="btn ghost" id="pw">Şifrəni yenilə</button>
-          <button type="button" class="btn ghost" id="tog" ${u.id === d.me ? "disabled" : ""}>${u.active ? "Deaktiv et" : "Aktiv et"}</button></div>` : ""}
+          <button type="button" class="btn ghost" id="tog" ${u.id === d.me ? "disabled" : ""}>${u.active ? "Deaktiv et" : "Aktiv et"}</button></div>
+          ${canDelete() && u.id !== d.me ? `<button type="button" class="btn ghost block" id="del">Sil (heç vaxt daxil olmayıbsa)</button>` : ""}` : ""}
       </form>`, {
       onMount: (body, close) => {
         const f = $("#f", body), m = $("#fmsg", body);
@@ -71,6 +73,7 @@ export async function render(root, ctx) {
             catch (err) { m.innerHTML = notice("error", err.message); }
           });
         };
+        $("#del", body)?.addEventListener("click", async () => { if (await askDelete("user", u.id, u.username)) { close(); render(root, ctx); } });
         $("#pw", body)?.addEventListener("click", () => {
           const pw = prompt("Yeni şifrə (ən az 8 simvol):");
           if (pw) rpc("api_reset_password", { p_id: u.id, p_password: pw }).then(() => done("Şifrə yeniləndi, istifadəçinin sessiyaları bağlandı"), (err) => (m.innerHTML = notice("error", err.message)));

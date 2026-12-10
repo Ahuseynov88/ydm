@@ -3,6 +3,20 @@
 import { rpc } from "../api.js";
 import { esc, notice, emptyBox, openModal, toast, busy, icon, $, formData, loadScript } from "../ui.js";
 import { fmtNum, fmtMoney, fmtDateTime, isNeg, isZero, mul, subtract, add } from "../format.js";
+import { canDelete, askDelete } from "../actions.js";
+
+// Rəhbər düzəlişi rejimi: dialoq köhnə əməliyyatın məlumatı ilə açılır, yadda saxlayanda köhnəsi ləğv olunur, yenisi yazılır
+let CORR = null;
+const isoToLocal = (iso) => new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Baku", dateStyle: "short", timeStyle: "short" }).format(new Date(iso)).replace(" ", "T");
+async function send(fn, args) {
+  if (!CORR) return rpc(fn, args);
+  const reason = $("[name=correct_reason]", CORR.body)?.value ?? "";
+  const data = { ...args.p_data }; delete data.correct_reason;
+  const r = await rpc("api_fin_correct", { p_group: CORR.group, p_reason: reason, p_kind: { api_fin_entry: "ENTRY", api_customer_receipt: "CUSTOMER_RECEIPT", api_supplier_payment: "SUPPLIER_PAYMENT" }[fn], p_data: data });
+  CORR = null;
+  return r;
+}
+const DLG = { INCOME: "income", EXPENSE: "expense", TRANSFER: "transfer", CUSTOMER_RECEIPT: "customer", SUPPLIER_PAYMENT: "supplier" };
 
 let tab = "accounts";
 let filter = { account: "", from: "", to: "" };
@@ -31,7 +45,7 @@ export async function render(root, ctx) {
     <div id="body"></div>`;
   root.querySelectorAll("[data-tab]").forEach((b) => b.onclick = () => { tab = b.dataset.tab; render(root, ctx); });
   const done = (msg) => { toast(msg); render(root, ctx); };
-  root.querySelectorAll("[data-do]").forEach((b) => b.onclick = () => DIALOGS[b.dataset.do](d, ctx, done));
+  root.querySelectorAll("[data-do]").forEach((b) => b.onclick = () => { CORR = null; DIALOGS[b.dataset.do](d, ctx, done); });
   const body = $("#body", root);
   if (tab === "accounts") return accountsView(body, d, ctx, done, root);
   if (tab === "pending") return pendingView(body, d, ctx, done);
@@ -70,17 +84,18 @@ function accountsView(body, d, ctx, done, root) {
     const a = d.accounts.find((x) => x.id === b.dataset.open);
     form(`İlkin qalıq — ${a.name}`, `${notice("info", "Sistemə keçdiyiniz anda hesabdakı pul. Hər hesab üçün bir dəfə yazılır.")}
       ${field("Məbləğ (₼)", `<input class="input num mono" name="amount" inputmode="decimal" required>`)}`,
-      async (v, close) => { await rpc("api_fin_entry", { p_station: ctx.station.id, p_data: { kind: "OPENING", account_id: a.id, amount: v.amount } }); close(); done("İlkin qalıq yazıldı"); });
+      async (v, close) => { await rpc("api_fin_entry", { p_station: ctx.station.id, p_data: { kind: "OPENING", account_id: a.id, amount: v.amount } }); close(); done("İlkin qalıq yazıldı"); }, { correctable: false });
   });
   const accForm = (a, kind) => form(a ? a.name : kind === "BANK" ? "Yeni bank hesabı" : "Yeni kassa", `
     ${field("Ad", `<input class="input" name="name" value="${esc(a?.name ?? "")}" required>`)}
     ${(a?.kind ?? kind) === "BANK" ? `${field("Bank", `<input class="input" name="bank_name" value="${esc(a?.bank_name ?? "")}">`)}
       ${field("IBAN", `<input class="input mono" name="iban" value="${esc(a?.iban ?? "")}" placeholder="AZ00XXXX00000000000000000000">`)}` : ""}
-    ${a && !a.is_default ? `<label class="row" style="gap:8px"><input type="checkbox" name="active" value="true" ${a.active ? "checked" : ""}> Aktiv</label>` : ""}`,
+    ${a && !a.is_default ? `<label class="row" style="gap:8px"><input type="checkbox" name="active" value="true" ${a.active ? "checked" : ""}> Aktiv</label>` : ""}
+    ${a && canDelete() && !(a.is_default && a.kind !== "BANK") ? `<button type="button" class="btn ghost block" id="delx" style="margin-bottom:8px">Sil (əməliyyatı yoxdursa)</button>` : ""}`,
     async (v, close) => {
       await rpc("api_fin_account_save", { p_station: ctx.station.id, p_id: a?.id ?? null, p_data: { kind, ...v, active: a && !a.is_default ? v.active === "true" : undefined } });
       close(); done("Yadda saxlanıldı");
-    });
+    }, { correctable: false, onMount: (b, close) => $("#delx", b)?.addEventListener("click", async () => { if (await askDelete("fin_account", a.id, a.name)) { close(); done("Silindi"); } }) });
   body.querySelectorAll("[data-new]").forEach((b) => b.onclick = () => accForm(null, b.dataset.new));
   body.querySelectorAll("[data-edit]").forEach((b) => b.onclick = () => accForm(d.accounts.find((x) => x.id === b.dataset.edit)));
 }
@@ -127,11 +142,20 @@ async function listView(body, d, ctx, done, root) {
         <td class="small">${esc(x.description ?? "")}${x.document_no ? ` · ${esc(x.document_no)}` : ""}${x.split ? splitLine(x.split) : ""}${x.cancel_reason ? `<div>Ləğv: ${esc(x.cancel_reason)}</div>` : ""}</td>
         <td class="num mono bold" style="color:${x.sign === 1 ? "var(--ok)" : x.sign === -1 ? "var(--err)" : "var(--text)"}">${x.sign === -1 ? "−" : x.sign === 1 ? "+" : ""}${fmtNum(x.amount, 2)}</td>
         <td><span class="badge ${STATUS[x.status][1]}">${STATUS[x.status][0]}</span></td>
-        <td>${d.can_approve && !x.is_system && (x.status === "APPROVED" || x.status === "PENDING") ? `<button class="link" data-cancel="${x.group_id}">ləğv</button>` : ""}</td></tr>`).join("")
+        <td style="white-space:nowrap">${d.can_approve && !x.is_system && (x.status === "APPROVED" || x.status === "PENDING") ? `${DLG[x.kind] ? `<button class="link" data-fix="${x.group_id}">düzəlt</button> · ` : ""}<button class="link" data-cancel="${x.group_id}">ləğv</button>` : ""}</td></tr>`).join("")
         || `<tr><td colspan="8" class="muted" style="text-align:center">Bu dövrdə əməliyyat yoxdur</td></tr>`}</tbody>
     </table></div></div>`;
   $("#go", body).onclick = () => { filter = { account: $("#acc", body).value, from: $("#from", body).value, to: $("#to", body).value }; render(root, ctx); };
   $("#acc", body).onchange = () => $("#go", body).click();
+  body.querySelectorAll("[data-fix]").forEach((b) => b.onclick = async () => {
+    try {
+      const g = await rpc("api_fin_group", { p_group: b.dataset.fix });
+      const pre = { ...g, at: isoToLocal(g.at) };
+      if (g.kind === "SUPPLIER_PAYMENT" && g.method === "CASH") pre.cash_account_id = g.account_id;
+      CORR = { group: g.group_id, pre };
+      DIALOGS[DLG[g.kind]](d, ctx, () => done("Düzəliş edildi — köhnə qeyd ləğv olundu, yenisi yazıldı"));
+    } catch (e) { toast(e.message, "error"); }
+  });
   body.querySelectorAll("[data-cancel]").forEach((b) => b.onclick = () => {
     const reason = prompt("Ləğv səbəbi (bütün hissələri ilə birlikdə ləğv olunur):"); if (!reason) return;
     rpc("api_fin_cancel", { p_group: b.dataset.cancel, p_reason: reason }).then(() => done("Ləğv edildi"), (e) => toast(e.message, "error"));
@@ -187,8 +211,10 @@ function categoriesView(body, d, ctx, done) {
     <div class="card pad-l"><h2>Gəlir kateqoriyaları</h2>${list("INCOME")}${d.can_approve ? `<button class="btn ghost sm" style="margin-top:10px" data-newcat="INCOME">${icon("plus", "ic sm")} Kateqoriya</button>` : ""}</div>
     <div class="card pad-l"><h2>Xərc kateqoriyaları</h2>${list("EXPENSE")}${d.can_approve ? `<button class="btn ghost sm" style="margin-top:10px" data-newcat="EXPENSE">${icon("plus", "ic sm")} Kateqoriya</button>` : ""}</div></div>`;
   const edit = (c, kind) => form(c ? c.name : "Yeni kateqoriya", `${field("Ad", `<input class="input" name="name" value="${esc(c?.name ?? "")}" required>`)}
-    ${c && !c.system ? `<label class="row" style="gap:8px"><input type="checkbox" name="active" value="true" checked> Aktiv (söndürsəniz siyahıdan çıxar)</label>` : ""}`,
-    async (v, close) => { await rpc("api_fin_category_save", { p_id: c?.id ?? null, p_data: { kind, name: v.name, active: c && !c.system ? v.active === "true" : undefined } }); close(); done("Yadda saxlanıldı"); });
+    ${c && !c.system ? `<label class="row" style="gap:8px"><input type="checkbox" name="active" value="true" checked> Aktiv (söndürsəniz siyahıdan çıxar)</label>` : ""}
+    ${c && !c.system && canDelete() ? `<button type="button" class="btn ghost block" id="delx" style="margin-bottom:8px">Sil (istifadə olunmayıbsa)</button>` : ""}`,
+    async (v, close) => { await rpc("api_fin_category_save", { p_id: c?.id ?? null, p_data: { kind, name: v.name, active: c && !c.system ? v.active === "true" : undefined } }); close(); done("Yadda saxlanıldı"); },
+    { correctable: false, onMount: (b, close) => $("#delx", b)?.addEventListener("click", async () => { if (await askDelete("fin_category", c.id, c.name)) { close(); done("Silindi"); } }) });
   body.querySelectorAll("[data-cat]").forEach((b) => b.onclick = () => edit(d.categories.find((c) => c.id === b.dataset.cat)));
   body.querySelectorAll("[data-newcat]").forEach((b) => b.onclick = () => edit(null, b.dataset.newcat));
 }
@@ -196,9 +222,24 @@ function categoriesView(body, d, ctx, done) {
 // ── Dialoqlar ──
 const field = (label, input, hint) => `<label class="field"><span class="label">${label}</span>${input}${hint ? `<span class="hint">${hint}</span>` : ""}</label>`;
 function form(title, html, submit, opts = {}) {
-  openModal(title, `<form id="f">${html}<div id="fmsg"></div><button class="btn block">${opts.button ?? "Yadda saxla"}</button></form>`, {
+  const corr = CORR && opts.correctable !== false;
+  if (corr) {
+    title = "Düzəliş — " + title;
+    html = notice("warn", "Rəhbər düzəlişi: yadda saxlayanda köhnə qeyd ləğv olunur, düzgün qeyd yazılır. Hər ikisi tarixçədə qalır.") + html
+      + field("Düzəlişin səbəbi", `<input class="input" name="correct_reason" required placeholder="Məs.: məbləğ səhv yazılıb">`);
+  }
+  openModal(title, `<form id="f">${html}<div id="fmsg"></div><button class="btn block">${corr ? "Düzəlişi yadda saxla" : opts.button ?? "Yadda saxla"}</button></form>`, {
     onMount: (body, close) => {
-      const f = $("#f", body); opts.onMount?.(body);
+      const f = $("#f", body); opts.onMount?.(body, close);
+      if (corr) {
+        CORR.body = body;
+        for (const k of ["method", "supplier_id", "invoice_id", "customer_id", "category_id", "account_id", "cash_account_id", "to_account_id", "employee_id", "amount", "price", "at", "description", "document_no"]) {
+          const el = f.elements[k], v = CORR.pre[k];
+          if (!el || v === null || v === undefined || v === "") continue;
+          el.value = k === "price" || k === "amount" ? String(v).replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, "") : v;
+          el.dispatchEvent(new Event("change")); el.dispatchEvent(new Event("input"));
+        }
+      }
       f.onsubmit = (e) => { e.preventDefault(); busy(f.querySelector(".btn.block"), async () => { try { await submit(formData(f), close, body); } catch (err) { $("#fmsg", body).innerHTML = notice("error", err.message); } }); };
     },
   });
@@ -244,7 +285,7 @@ const DIALOGS = {
     ${field("Hansı hesaba", `<select class="input" name="to_account_id" required>${accOpts(d, ["BANK", "CASH"])}</select>`)}
     ${field("Məbləğ (₼)", `<input class="input num mono" name="amount" inputmode="decimal" required>`)}
     ${dateField()}${field("Təsvir", `<input class="input" name="description" placeholder="Məs.: kassadan banka mədaxil">`)}`,
-    async (v, close) => { await rpc("api_fin_entry", { p_station: ctx.station.id, p_data: { kind: "TRANSFER", ...v, at: toIso(v.at) } }); close(); done("Köçürüldü"); }),
+    async (v, close) => { await send("api_fin_entry", { p_station: ctx.station.id, p_data: { kind: "TRANSFER", ...v, at: toIso(v.at) } }); close(); done("Köçürüldü"); }),
   customer: (d, ctx, done) => form("Müştəridən ödəniş", `
     ${field("Müştəri", `<select class="input" name="customer_id" required><option value="">— seçin —</option>${d.customers.map((c) => `<option value="${c.id}">${esc(c.name)}${c.voen ? " · " + esc(c.voen) : ""} (${isNeg(c.balance) ? "borc " : "avans "}${fmtMoney(c.balance)})</option>`).join("")}</select>`,
       d.customers.length ? "" : "Müştəri hələ yoxdur — Hesablaşma bölməsində nisyə/talon yazanda əlavə olunur")}
@@ -257,7 +298,7 @@ const DIALOGS = {
     ${dateField()}${field("Sənəd nömrəsi (ödəniş tapşırığı)", `<input class="input" name="document_no">`)}`,
     async (v, close) => {
       const data = { ...v, at: toIso(v.at) }; if (v.method === "CASH") { delete data.account_id; delete data.price; }
-      const r = await rpc("api_customer_receipt", { p_station: ctx.station.id, p_data: data });
+      const r = await send("api_customer_receipt", { p_station: ctx.station.id, p_data: data });
       close(); done(`Ödəniş yazıldı. Müştərinin balansı: ${fmtMoney(r.balance)}`);
     }, { onMount: (b) => { toggleMethod(b); splitPreview(b); } }),
   supplier: (d, ctx, done) => form("Təchizatçıya ödəniş", `
@@ -274,7 +315,7 @@ const DIALOGS = {
     ${dateField()}${field("Sənəd nömrəsi", `<input class="input" name="document_no">`)}`,
     async (v, close) => {
       const data = { ...v, at: toIso(v.at), account_id: v.method === "CASH" ? v.cash_account_id : v.account_id };
-      await rpc("api_supplier_payment", { p_station: ctx.station.id, p_data: data });
+      await send("api_supplier_payment", { p_station: ctx.station.id, p_data: data });
       close(); done("Ödəniş yazıldı — təsdiq gözləyir");
     }, {
       onMount: (b) => {
@@ -320,16 +361,17 @@ const DIALOGS = {
 };
 
 function entry(d, ctx, done, kind) {
-  const cats = d.categories.filter((c) => c.kind === kind && !c.system);
+  // Adi kateqoriyalar əvvəl, «İşçiyə avans» sonda (seçiləndə işçi məcburidir)
+  const cats = d.categories.filter((c) => c.kind === kind && !c.system).concat(d.categories.filter((c) => c.kind === kind && c.code === "EMPLOYEE_ADVANCE"));
   form(kind === "INCOME" ? "Gəlir" : "Xərc", `
     ${kind === "EXPENSE" ? notice("info", "Xərc rəhbər və ya baş mühasib təsdiqləyəndən sonra hesabdan çıxılır.") : ""}
     ${field("Kateqoriya", `<select class="input" name="category_id" required>${cats.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join("")}</select>`)}
     ${field(kind === "INCOME" ? "Hansı hesaba" : "Hansı hesabdan", `<select class="input" name="account_id" required>${accOpts(d, ["CASH", "BANK"])}</select>`)}
     ${field("Məbləğ (₼)", `<input class="input num mono" name="amount" inputmode="decimal" required>`)}
-    ${kind === "EXPENSE" ? field("İşçi (istəyə görə)", `<select class="input" name="employee_id"><option value="">—</option>${d.employees.map((e) => `<option value="${e.id}">${esc(e.name)}</option>`).join("")}</select>`) : ""}
+    ${kind === "EXPENSE" ? field("İşçi (avans üçün məcburi)", `<select class="input" name="employee_id"><option value="">—</option>${d.employees.map((e) => `<option value="${e.id}">${esc(e.name)}</option>`).join("")}</select>`) : ""}
     ${dateField()}${field("Təsvir", `<input class="input" name="description" required>`)}${field("Sənəd nömrəsi", `<input class="input" name="document_no">`)}`,
     async (v, close) => {
-      const r = await rpc("api_fin_entry", { p_station: ctx.station.id, p_data: { kind, ...v, at: toIso(v.at) } });
+      const r = await send("api_fin_entry", { p_station: ctx.station.id, p_data: { kind, ...v, at: toIso(v.at) } });
       close(); done(r.status === "PENDING" ? "Xərc yazıldı — təsdiq gözləyir" : "Gəlir yazıldı");
     });
 }

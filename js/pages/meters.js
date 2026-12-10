@@ -18,8 +18,7 @@ export async function render(root, ctx) {
       ? (n.opening ? { electronic: n.opening.electronic, manual: n.opening.manual, label: "Açılış", is_correction: n.opening.is_correction } : null)
       : (n.last ? { electronic: n.last.electronic, manual: n.last.manual, label: "Son göstərici", at: n.last.at } : null),
   }));
-  // Açılış rejimində sahələr son göstərici ilə doldurulur
-  if (mode === "open") nozzles.forEach((n) => { if (n.last) values[n.id] = { electronic: trim(n.last.electronic), manual: trim(n.last.manual) }; });
+  // Xanalar həmişə boş açılır (köhnə rəqəm yuxarıda arayış kimi görünür); istəsəniz bir düymə ilə son göstəricilərlə doldurulur
 
   root.innerHTML = `
     <div class="page-head"><div><h1>Sayğaclar</h1><p>${open
@@ -32,6 +31,8 @@ export async function render(root, ctx) {
         ${b.employees.length ? `<div class="row" id="emps">${b.employees.map((e) => `<button type="button" class="chip" data-emp="${e.id}">${esc(e.name)}${e.key ? " · " + esc(e.key) : ""}</button>`).join("")}</div>`
           : notice("warn", 'Aktiv işçi yoxdur. "İşçilər" bölməsində əlavə edin.')}
       </div>` : ""}
+    ${mode === "open" && nozzles.some((n) => n.last) ? `<div class="row" style="margin:4px 0 8px"><button type="button" class="btn ghost sm" id="fill-last">Son göstəricilərlə doldur</button>
+      <span class="small muted">Sayğacları yoxlayıb yazın; dəyişməyibsə bu düymə ilə doldurun.</span></div>` : ""}
     <div id="grid">${readingGridHtml(nozzles, values, {
       newLabel: mode === "open" ? "Başlanğıc göstərici" : "Son göstərici",
       extra: mode === "close" && b.can_correct ? (n) => `<button class="link" data-fix="${n.id}">Açılışı düzəlt</button>` : null,
@@ -53,6 +54,13 @@ export async function render(root, ctx) {
   const grid = $("#grid", root), msg = $("#msg", root), result = $("#result", root), commit = $("#commit", root);
   const reset = () => { commit.classList.add("hidden"); result.innerHTML = ""; msg.innerHTML = ""; };
   bindReadingGrid(grid, nozzles, values, reset);
+  $("#fill-last", root)?.addEventListener("click", () => {
+    nozzles.forEach((n) => { if (!n.last) return;
+      for (const k of ["electronic", "manual"]) {
+        const inp = grid.querySelector(`input[data-id="${n.id}"][data-k="${k}"]`);
+        if (inp && !inp.value) { inp.value = trim(n.last[k]); inp.dispatchEvent(new Event("input")); }
+      } });
+  });
   root.querySelectorAll("[data-emp]").forEach((btn) => btn.addEventListener("click", () => {
     const id = btn.dataset.emp; emps.has(id) ? emps.delete(id) : emps.add(id);
     btn.classList.toggle("on", emps.has(id));

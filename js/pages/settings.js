@@ -12,6 +12,7 @@ const LABELS = {
   shift_length_hours: "Növbənin müddəti (saat)",
   attendance_grace_minutes: "Gecikmə sayılmayan müddət (dəqiqə)",
   pos_commission_rate: "POS bank xidmət haqqı (0.015 = 1,5%)",
+  backup_time: "Avtomatik arxivin saatı (boş — söndürülüb; «Arxiv və bərpa» bölməsində də dəyişir)",
 };
 
 export async function render(root) {

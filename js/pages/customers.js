@@ -1,10 +1,11 @@
-// MÜŞTƏRİLƏR — korporativ müştərilər, avans / nisyə, avtomobillər (QR kart), talonlar, satış qaimələri, üzləşmə aktı..
+// MÜŞTƏRİLƏR — korporativ müştərilər, avans / nisyə, avtomobillər (QR kart), talonlar, satış qaimələri, üzləşmə aktı.
 import { rpc } from "../api.js";
 import { esc, notice, emptyBox, openModal, toast, busy, icon, $, formData, loadScript } from "../ui.js";
 import { fmtNum, fmtMoney, fmtPrice, fmtDateTime, isNeg, add } from "../format.js";
 import { PAY_MODE, PAY_SOURCE } from "../labels.js";
 import { printVehicleCards, printInvoice, printAct } from "../docs.js";
 import { batchDialog, batchView } from "./coupons.js";
+import { canDelete, askDelete } from "../actions.js";
 
 const localNow = () => new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Baku", dateStyle: "short", timeStyle: "short" }).format(new Date()).replace(" ", "T");
 const toIso = (l, end) => (l ? l + (end ? ":59.999" : ":00") + "+04:00" : null);
@@ -93,6 +94,7 @@ async function detail(root, ctx, id) {
   root.innerHTML = `
     <div class="page-head"><div><h1>${esc(c.name)}</h1><p>${c.voen ? "VÖEN " + esc(c.voen) + " · " : ""}${PAY_MODE[c.payment_mode]}${c.payment_mode === "CREDIT" ? (c.credit_limit ? ` · limit ${fmtMoney(c.credit_limit)}` : " · limitsiz") : ""}${c.active ? "" : " · <b>deaktiv</b>"}</p></div>
       <div class="row">${d.can_manage ? `<button class="btn ghost" id="edit">Redaktə</button><button class="btn ghost" id="act-toggle">${c.active ? "Deaktiv et" : "Aktiv et"}</button>` : ""}
+        ${canDelete() ? `<button class="btn ghost" id="del">Sil</button>` : ""}
         <a class="btn ghost" href="#/musteriler">← Geri</a></div></div>
     <div class="grid g4" style="margin-bottom:16px">
       <div class="card pad"><div class="stat-label">Balans</div><div class="stat-value">${balHtml(c.balance)}</div><div class="small muted">${isNeg(c.balance) ? "müştərinin borcu" : "müştərinin avansı"}</div></div>
@@ -105,6 +107,7 @@ async function detail(root, ctx, id) {
     <div id="body"></div>`;
   root.querySelectorAll("[data-tab]").forEach((b) => b.onclick = () => { tab = b.dataset.tab; reload(); });
   $("#edit", root)?.addEventListener("click", () => customerForm(c, reload));
+  $("#del", root)?.addEventListener("click", async () => { if (await askDelete("customer", id, c.name)) ctx.go("/musteriler"); });
   $("#act-toggle", root)?.addEventListener("click", () => {
     if (!confirm(c.active ? "Müştəri deaktiv edilsin? Kartları və talonları ilə yanacaq verilməyəcək." : "Müştəri aktiv edilsin?")) return;
     rpc("api_set_active", { p_entity: "customer", p_id: id, p_active: !c.active }).then(reload, (e) => toast(e.message, "error"));
@@ -132,7 +135,8 @@ function vehiclesTab(body, ctx, d, reload) {
           ${v.active ? `<button class="btn ghost sm" data-print="${v.id}">${icon("print", "ic sm")} Kart</button>` : ""}
           <button class="btn ghost sm" data-edit="${v.id}">Redaktə</button>
           ${v.active ? `<button class="btn ghost sm" data-renew="${v.id}">Kartı yenilə</button>` : ""}
-          <button class="btn ghost sm" data-tog="${v.id}">${v.active ? "Deaktiv" : "Aktiv et"}</button></div>` : ""}
+          <button class="btn ghost sm" data-tog="${v.id}">${v.active ? "Deaktiv" : "Aktiv et"}</button>
+          ${canDelete() ? `<button class="btn ghost sm" data-delv="${v.id}">Sil</button>` : ""}</div>` : ""}
       </div>`).join("")}</div>`}
     <p class="small muted" style="margin-top:12px">Kart itərsə «Kartı yenilə» basın — köhnə kart dərhal işləməz olur, yenisini çap edin. Limit boşdursa — limitsiz.</p>`;
   const station = ctx.station.name;
@@ -143,6 +147,9 @@ function vehiclesTab(body, ctx, d, reload) {
   body.querySelectorAll("[data-renew]").forEach((b) => b.onclick = () => {
     if (!confirm("Kart yenilənsin? Köhnə kart dərhal işləməyəcək, yeni kartı çap etməlisiniz.")) return;
     rpc("api_vehicle_card_renew", { p_id: b.dataset.renew }).then(() => { toast("Yeni kart yaradıldı — çap edin"); reload(); }, (e) => toast(e.message, "error"));
+  });
+  body.querySelectorAll("[data-delv]").forEach((b) => b.onclick = async () => {
+    const v = vs.find((x) => x.id === b.dataset.delv); if (await askDelete("vehicle", v.id, v.plate)) reload();
   });
   body.querySelectorAll("[data-tog]").forEach((b) => b.onclick = () => {
     const v = vs.find((x) => x.id === b.dataset.tog);

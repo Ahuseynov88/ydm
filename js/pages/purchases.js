@@ -2,6 +2,7 @@
 // Qaralama → Təsdiq (yanacaq çənə daxil olur, təchizatçıya borc yaranır) → Ləğv (səbəblə, tarixçədə qalır).
 import { rpc } from "../api.js";
 import { esc, notice, badge, emptyBox, openModal, toast, busy, icon, $, formData } from "../ui.js";
+import { canDelete, askDelete } from "../actions.js";
 import { fmtNum, fmtMoney, fmtPrice, fmtDateTime, mul, div, add, subtract } from "../format.js";
 
 let tab = "invoices";
@@ -74,12 +75,14 @@ async function suppliers(body, ctx, root, path) {
       <div id="fmsg"></div>
       <button class="btn block">Yadda saxla</button>
       ${s ? `<button type="button" class="btn ghost block" id="tog">${s.active ? "Deaktiv et" : "Aktiv et"}</button>` : ""}
+      ${s && canDelete() ? `<button type="button" class="btn ghost block" id="del">Sil</button>` : ""}
     </form>`, {
     onMount: (b, close) => {
       const f = $("#f", b);
       f.onsubmit = (e) => { e.preventDefault(); busy(f.querySelector(".btn.block"), async () => {
         try { await rpc("api_supplier_save", { p_id: s?.id ?? null, p_data: formData(f) }); close(); toast("Yadda saxlanıldı"); render(root, ctx, path); }
         catch (err) { $("#fmsg", b).innerHTML = notice("error", err.message); } }); };
+      $("#del", b)?.addEventListener("click", async () => { if (await askDelete("supplier", s.id, s.name)) { close(); render(root, ctx, path); } });
       $("#tog", b)?.addEventListener("click", () => rpc("api_set_active", { p_entity: "supplier", p_id: s.id, p_active: !s.active })
         .then(() => { close(); render(root, ctx, path); }, (err) => ($("#fmsg", b).innerHTML = notice("error", err.message))));
     },
@@ -159,6 +162,8 @@ async function editor(root, ctx, id) {
         ${!ro ? `<button class="btn" type="submit">Qaralamanı yadda saxla</button>` : ""}
         ${inv && inv.status === "DRAFT" && d.can_post ? `<button class="btn success" type="button" id="post">Təsdiqlə — yanacaq çənə daxil olsun</button>` : ""}
         ${inv && inv.status !== "CANCELLED" && (inv.status === "DRAFT" || d.can_post) ? `<button class="btn ghost" type="button" id="cancel">Ləğv et</button>` : ""}
+        ${inv && inv.status === "POSTED" && d.can_post ? `<button class="btn ghost" type="button" id="correct">Düzəlt</button>` : ""}
+        ${inv && inv.status === "DRAFT" && canDelete() ? `<button class="btn ghost" type="button" id="del">Qaralamanı sil</button>` : ""}
       </div>
     </form>`;
     bind();
@@ -200,6 +205,12 @@ async function editor(root, ctx, id) {
         catch (err) { $("#msg", root).innerHTML = notice("error", err.message); }
       });
     });
+    $("#correct", root)?.addEventListener("click", () => {
+      const reason = prompt("Nə səhvdir? Qaimə ləğv ediləcək və eyni məlumatla yeni qaralama açılacaq — düzəldib yenidən təsdiqləyin."); if (!reason) return;
+      rpc("api_purchase_correct", { p_id: inv.id, p_reason: reason }).then((nid) => { toast("Qaralama açıldı — düzəldib təsdiqləyin"); location.hash = "#/qaimeler/" + nid; },
+        (err) => ($("#msg", root).innerHTML = notice("error", err.message)));
+    });
+    $("#del", root)?.addEventListener("click", async () => { if (await askDelete("purchase", inv.id, "Qaimə " + inv.number)) location.hash = "#/qaimeler"; });
     $("#cancel", root)?.addEventListener("click", () => {
       const reason = prompt(inv.status === "POSTED" ? "Qaimə niyə ləğv edilir? Çənə daxil olan yanacaq geri çıxılacaq." : "Ləğv səbəbi:"); if (!reason) return;
       rpc("api_purchase_cancel", { p_id: inv.id, p_reason: reason }).then(() => { toast("Qaimə ləğv edildi"); editor(root, ctx, inv.id); },

@@ -1,8 +1,9 @@
-// AVADANLIQ — məntəqə, yanacaq növü, çən, kalonka, tapança. Silmə yoxdur — deaktiv edilir.
+// AVADANLIQ — məntəqə, yanacaq növü, çən, kalonka, tapança. İstifadə olunmamış qeyd silinir, istifadə olunmuş — deaktiv edilir.
 import { rpc } from "../api.js";
 import { esc, notice, badge, emptyBox, openModal, toast, busy, icon, $, formData } from "../ui.js";
 import { fmtNum } from "../format.js";
 import { reloadStations } from "../app.js";
+import { canDelete, askDelete } from "../actions.js";
 
 let tab = "dispensers";
 
@@ -17,7 +18,8 @@ export async function render(root, ctx) {
 
   const actions = (entity, row) => `
     <button class="btn ghost sm" data-edit="${entity}" data-id="${row.id}">Redaktə</button>
-    <button class="btn ghost sm" data-toggle="${entity}" data-id="${row.id}" data-active="${row.active}">${row.active ? "Deaktiv et" : "Aktiv et"}</button>`;
+    <button class="btn ghost sm" data-toggle="${entity}" data-id="${row.id}" data-active="${row.active}">${row.active ? "Deaktiv et" : "Aktiv et"}</button>
+    ${canDelete() ? `<button class="btn ghost sm" data-del="${entity}" data-id="${row.id}" data-name="${esc(row.name)}">Sil</button>` : ""}`;
 
   let body = "";
   if (tab === "dispensers") {
@@ -34,6 +36,7 @@ export async function render(root, ctx) {
               <div style="flex:1"><div class="bold">${esc(n.name)}</div><div class="small muted">${esc(f?.name)} · ${esc(t?.name)}</div></div>
               <button class="link" data-edit="nozzle" data-id="${n.id}">Redaktə</button>
               <button class="link muted" data-toggle="nozzle" data-id="${n.id}" data-active="${n.active}">${n.active ? "Deaktiv et" : "Aktiv et"}</button>
+              ${canDelete() ? `<button class="link muted" data-del="nozzle" data-id="${n.id}" data-name="${esc(n.name)}">sil</button>` : ""}
             </div>`; }).join("")}
           <div class="row" style="margin-top:8px">
             <button class="btn ghost sm" data-new="nozzle" data-disp="${k.id}">${icon("plus", "ic sm")} Tapança</button>
@@ -86,6 +89,9 @@ export async function render(root, ctx) {
       await refresh(b.dataset.toggle === "station");
     } catch (e) { msg.innerHTML = notice("error", e.message); }
   }));
+  root.querySelectorAll("[data-del]").forEach((b) => b.onclick = async () => {
+    if (await askDelete(b.dataset.del, b.dataset.id, b.dataset.name)) await refresh(b.dataset.del === "station");
+  });
   const find = (entity, id) => ({ station: d.stations, fuel_type: d.fuel_types, tank: d.tanks, dispenser: d.dispensers, nozzle: d.nozzles }[entity].find((x) => x.id === id));
   root.querySelectorAll("[data-edit]").forEach((b) => b.onclick = () => edit(b.dataset.edit, find(b.dataset.edit, b.dataset.id)));
   root.querySelectorAll("[data-new]").forEach((b) => b.onclick = () => edit(b.dataset.new, null, b.dataset.disp));

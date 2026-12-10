@@ -2,6 +2,7 @@
 import { rpc } from "../api.js";
 import { esc, notice, badge, emptyBox, openModal, toast, busy, icon, $, formData } from "../ui.js";
 import { fmtDate, fmtMoney, isZero, isNeg } from "../format.js";
+import { canDelete, askDelete } from "../actions.js";
 
 export async function render(root, ctx) {
   const list = await rpc("api_employees", { p_station: ctx.station.id });
@@ -54,13 +55,25 @@ export async function render(root, ctx) {
         </div>
         <label class="field"><span class="label">Davamiyyət PIN-i (4–6 rəqəm)</span><input class="input mono" name="pin" inputmode="numeric" maxlength="6" autocomplete="off"
           placeholder="${row?.has_pin ? "Təyin edilib — dəyişmək üçün yeni PIN yazın" : "QR ilə gəliş-gediş üçün"}"><span class="hint">İşçi QR kodu oxudanda bu PIN-i yazır. PIN-i işçiyə şəxsən bildirin.</span></label>
-        <label class="field"><span class="label">Maaş qaydası</span><input class="input" name="salary_rule" value="${v("salary_rule")}"><span class="hint">Məs.: növbəyə 40 ₼. Avtomatik maaş hesabı Mərhələ 6-da qoşulacaq.</span></label>
+        <div class="form-grid">
+          <label class="field"><span class="label">Maaş qaydası</span><select class="input" name="pay_type">
+            <option value="">— təyin edilməyib —</option>
+            <option value="SHIFT" ${row?.pay_type === "SHIFT" ? "selected" : ""}>Növbə sayı × növbə haqqı</option>
+            <option value="MONTHLY" ${row?.pay_type === "MONTHLY" ? "selected" : ""}>Aylıq sabit maaş</option></select></label>
+          <label class="field" data-pay="SHIFT"><span class="label">Bir növbənin haqqı (₼)</span><input class="input num mono" name="shift_rate" inputmode="decimal" value="${v("shift_rate")}"></label>
+          <label class="field" data-pay="MONTHLY"><span class="label">Aylıq maaş (₼)</span><input class="input num mono" name="monthly_salary" inputmode="decimal" value="${v("monthly_salary")}"></label>
+        </div>
+        <label class="field"><span class="label">Qeyd (maaş haqqında)</span><input class="input" name="salary_rule" value="${v("salary_rule")}"></label>
         <div id="fmsg"></div>
         <button class="btn block">Yadda saxla</button>
         ${row ? `<button type="button" class="btn ghost block" id="tog">${row.active ? "Deaktiv et" : "Aktiv et"}</button>` : ""}
+        ${row && canDelete() ? `<button type="button" class="btn ghost block" id="del">Sil</button>` : ""}
       </form>`, {
       onMount: (body, close) => {
         const f = $("#f", body), m = $("#fmsg", body);
+        const syncPay = () => body.querySelectorAll("[data-pay]").forEach((el) => el.classList.toggle("hidden", el.dataset.pay !== f.pay_type.value));
+        f.pay_type.onchange = syncPay; syncPay();
+        $("#del", body)?.addEventListener("click", async () => { if (await askDelete("employee", row.id, `${row.first_name} ${row.last_name}`)) { close(); render(root, ctx); } });
         f.onsubmit = (e) => {
           e.preventDefault();
           busy(f.querySelector("button"), async () => {

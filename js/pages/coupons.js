@@ -1,4 +1,4 @@
-// QR TALONLAR — müştəriyə talon dəsti satmaq, çap etmək, itmiş talonu ləğv etmək..
+// QR TALONLAR — müştəriyə talon dəsti satmaq, çap etmək, itmiş talonu ləğv etmək.
 // Dəstin məbləği satış anında müştərinin balansından çıxılır; talonla vurulan yanacaq balansa ikinci dəfə toxunmur.
 import { rpc } from "../api.js";
 import { esc, notice, emptyBox, openModal, toast, busy, icon, $, formData } from "../ui.js";

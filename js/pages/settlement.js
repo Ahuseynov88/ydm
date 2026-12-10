@@ -1,4 +1,4 @@
-// NÖVBƏ HESABLAŞMASI — işçi açarları üzrə satış, kart/talon/nisyə, xərclər, təhvil, kəsir/artıq..
+// NÖVBƏ HESABLAŞMASI — işçi açarları üzrə satış, kart/talon/nisyə, xərclər, təhvil, kəsir/artıq.
 //   Satış (işçi)   = Σ açar litri × dövrün qiyməti
 //   Təhvil verməli = Satış − kart − talon − nisyə − təsdiqlənmiş xərclər
 //   Fərq           = Faktiki təhvil − Təhvil verməli  (+ artıq, − kəsir)
@@ -125,7 +125,8 @@ async function detail(root, ctx, shiftId) {
           <span class="mono">${fmtMoney(p.amount)} ${!p.voided && !st && !p.invoiced ? `<button class="link" data-void="${p.id}">ləğv et</button>` : ""}</span></div>`).join("")}
         ${exps.map((x) => `<div class="kv" style="font-size:12px;${x.status === "REJECTED" ? "text-decoration:line-through;opacity:.6" : ""}">
           <span>Xərc · ${esc(x.category)}${x.note ? " · " + esc(x.note) : ""} · <b>${{ PENDING: "gözləyir", APPROVED: "təsdiqlənib", REJECTED: "rədd" }[x.status]}</b></span>
-          <span class="mono">${fmtMoney(x.amount)} ${x.status === "PENDING" && d.can_approve && !st ? `<button class="link" data-exp="${x.id}" data-ok="1">təsdiqlə</button> <button class="link muted" data-exp="${x.id}" data-ok="0">rədd et</button>` : ""}</span></div>`).join("")}
+          <span class="mono">${fmtMoney(x.amount)} ${x.status === "PENDING" && d.can_approve && !st ? `<button class="link" data-exp="${x.id}" data-ok="1">təsdiqlə</button> <button class="link muted" data-exp="${x.id}" data-ok="0">rədd et</button>` : ""}
+            ${x.status !== "PENDING" && d.can_approve && !st ? `<button class="link muted" data-exp="${x.id}" data-ok="${x.status === "APPROVED" ? "0" : "1"}">${x.status === "APPROVED" ? "ləğv et" : "təsdiqlə"}</button>` : ""}</span></div>`).join("")}
       </details>` : ""}
       ${st ? (d.can_approve ? `<div class="row" style="margin-top:10px"><button class="btn ghost sm" data-cancel="${st.id}">Hesablaşmanı ləğv et</button></div>` : "")
         : `<div class="row" style="margin-top:10px">

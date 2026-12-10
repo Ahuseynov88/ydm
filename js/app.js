@@ -3,13 +3,23 @@ import { rpc, session, ApiError } from "./api.js";
 import { esc, icon, $, $$, notice, openModal, toast, busy, formData } from "./ui.js";
 import { SUPABASE_URL } from "./config.js";
 
+/** Logo: img/logo.png varsa şəkil, yoxdursa "Y" nişanı */
+export function logoHtml(size = 36) {
+  return `<div class="logo" style="width:${size}px;height:${size}px"><img src="img/logo.png" alt="" onerror="this.remove()"><span>Y</span></div>`;
+}
+
 // Menyu: [ünvan, ad, ikon, lazım olan icazə(lər), səhifə faylı]
 const ROUTES = [
   ["/", "İdarə paneli", "dashboard", ["dashboard.view"], "dashboard"],
   ["/sayqaclar", "Sayğaclar", "pump", ["meter.write"], "meters"],
   ["/novbeler", "Növbələr", "clock", ["shift.manage", "reports.view"], "shifts"],
+  ["/hesablasma", "Hesablaşma", "wallet", ["settlement.manage"], "settlement"],
+  ["/davamiyyet", "Davamiyyət", "qr", ["attendance.view"], "attendance"],
   ["/qiymetler", "Qiymətlər", "tag", ["price.view"], "prices"],
-  ["/avadanliq", "Avadanlıq", "tank", ["equipment.manage"], "equipment"],
+  ["/cenler", "Çənlər", "tank", ["tank.view"], "tanks"],
+  ["/qaimeler", "Alış qaimələri", "truck", ["purchase.manage"], "purchases"],
+  ["/xezine", "Xəzinə", "wallet", ["finance.view"], "finance"],
+  ["/avadanliq", "Avadanlıq", "settings2", ["equipment.manage"], "equipment"],
   ["/isciler", "İşçilər", "users", ["employees.view"], "employees"],
   ["/istifadeciler", "İstifadəçilər və rollar", "shield", ["users.manage"], "users"],
   ["/tenzimlemeler", "Tənzimləmələr", "settings", ["settings.manage"], "settings"],
@@ -32,7 +42,7 @@ function renderLogin(msg) {
     <div class="login">
       <form class="card" id="login-form" autocomplete="on">
         <div class="row" style="gap:12px">
-          <div class="logo" style="width:44px;height:44px">Y</div>
+          ${logoHtml(44)}
           <div><h1 style="font-size:18px">YDM</h1><div class="small muted">Yanacaqdoldurma məntəqəsi idarəetmə sistemi</div></div>
         </div>
         ${notConfigured ? notice("warn", "js/config.js faylında Supabase ünvanı və açarı yazılmayıb.") : ""}
@@ -71,7 +81,7 @@ function renderShell() {
   app.innerHTML = `
     <div class="layout">
       <aside class="sidebar" id="sidebar">
-        <div class="brand"><div class="logo">Y</div><div><div class="bold">YDM</div><div class="small muted">İdarəetmə sistemi</div></div></div>
+        <div class="brand">${logoHtml()}<div><div class="bold">YDM</div><div class="small muted">İdarəetmə sistemi</div></div></div>
         <nav class="nav">${nav.map(([path, label, ic]) => `<a href="#${path}" data-path="${path}">${icon(ic)} ${esc(label)}</a>`).join("")}</nav>
       </aside>
       <div class="overlay" id="overlay"></div>
@@ -149,7 +159,7 @@ async function route() {
   const page = $("#page");
   if (!page) return;
   if (!allowed) { page.innerHTML = notice("error", "Heç bir bölməyə icazəniz yoxdur. Administratora müraciət edin."); return; }
-  if (!ctx.station && r[4] !== "users" && r[4] !== "settings" && r[4] !== "audit" && r[4] !== "equipment") {
+  if (!ctx.station && !["users", "settings", "audit", "equipment"].includes(r[4])) {
     page.innerHTML = notice("warn", 'Aktiv məntəqə yoxdur. "Avadanlıq → Məntəqələr" bölməsində məntəqə əlavə edin.'); return;
   }
   page.innerHTML = `<div class="spinner">Yüklənir…</div>`;
@@ -162,9 +172,15 @@ async function route() {
     page.innerHTML = notice("error", err.message || "Səhifə açılmadı");
   }
 }
-window.addEventListener("hashchange", route);
+window.addEventListener("hashchange", () => { if (location.hash.startsWith("#/qr/")) location.reload(); else route(); });
 
 async function boot() {
+  // İşçinin QR səhifəsi: giriş tələb etmir
+  if (location.hash.startsWith("#/qr/")) {
+    const m = await import("./pages/qr.js");
+    await m.render(app, location.hash.slice(5).split("?")[0]);
+    return;
+  }
   if (!session.token) { renderLogin(); return; }
   try {
     const s = await rpc("api_session");

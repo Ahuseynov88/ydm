@@ -4,8 +4,26 @@ export const ACTIONS = {
   LOGIN: "Giriş", LOGIN_FAILED: "Uğursuz giriş", SHIFT_OPEN: "Növbə açıldı", SHIFT_CLOSE: "Növbə bağlandı",
   PRICE_CHANGE: "Qiymət dəyişdi", METER_CORRECTION: "Sayğac düzəlişi", SETTING_CHANGE: "Tənzimləmə dəyişdi",
   ROLE_PERMISSIONS: "Rol icazələri", PASSWORD_RESET: "Şifrə dəyişdi",
+  KEY_SALES_SAVE: "Açar satışı yazıldı", KEY_SALES_IMPORT: "Açar satışı import", VOID: "Ləğv edildi",
+  APPROVE: "Təsdiqləndi", REJECT: "Rədd edildi", SETTLEMENT_CONFIRM: "Hesablaşma təsdiqləndi", SETTLEMENT_CANCEL: "Hesablaşma ləğv edildi",
+  TANK_OPENING: "Çən: ilkin qalıq", TANK_TRANSFER: "Çən: köçürmə", TANK_DRAIN: "Çən: boşaltma", TANK_DIRECT_SALE: "Çən: birbaşa satış",
+  TANK_MEASURE: "Çən: ölçmə", TANK_MOVEMENT_CANCEL: "Çən hərəkəti ləğv", TANK_CALIBRATION: "Dərəcələmə cədvəli",
+  PURCHASE_POST: "Qaimə təsdiqləndi", PURCHASE_CANCEL: "Qaimə ləğv edildi",
+  ATTENDANCE_IN: "Gəliş (QR)", ATTENDANCE_OUT: "Gediş (QR)", ATTENDANCE_MARK: "Davamiyyət qeydi", PIN_SET: "PIN təyin edildi",
+  FIN_INCOME: "Xəzinə: gəlir", FIN_EXPENSE: "Xəzinə: xərc", FIN_TRANSFER: "Xəzinə: köçürmə", FIN_OPENING: "Xəzinə: ilkin qalıq",
+  FIN_CUSTOMER_RECEIPT: "Müştəridən ödəniş", FIN_SUPPLIER_PAYMENT: "Təchizatçıya ödəniş", FIN_POS_TO_BANK: "POS → bank", FIN_CANCEL: "Xəzinə: ləğv",
 };
 export const ENTITIES = {
   station: "Məntəqə", fuel_type: "Yanacaq növü", tank: "Çən", dispenser: "Kalonka", nozzle: "Tapança", employee: "İşçi",
   user: "İstifadəçi", shift: "Növbə", fuel_price: "Qiymət", meter_reading: "Sayğac", setting: "Tənzimləmə", role: "Rol",
+  supplier: "Təchizatçı", purchase: "Alış qaiməsi",
+  payment: "Nağdsız ödəniş", expense: "Xərc", settlement: "Hesablaşma", attendance: "Davamiyyət", customer: "Müştəri",
+  fin_transaction: "Xəzinə əməliyyatı", fin_account: "Pul hesabı", fin_category: "Xəzinə kateqoriyası",
+};
+
+export const PAY_KIND = { CARD: "Kart (POS)", COUPON: "Talon", CREDIT: "Nisyə" };
+export const ABSENCE = { SICK: "Xəstə", LEAVE: "Məzuniyyət", EXCUSED: "İcazəli", UNEXCUSED: "İcazəsiz" };
+export const TANK_KIND = {
+  OPENING: "İlkin qalıq", RECEIPT: "Qəbul (qaimə)", SALE: "Kalonka satışı", TRANSFER_OUT: "Köçürmə (çıxış)", TRANSFER_IN: "Köçürmə (giriş)",
+  DRAIN: "Boşaltma", DIRECT_SALE: "Çəndən birbaşa satış", ADJUSTMENT: "Ölçmə fərqi",
 };

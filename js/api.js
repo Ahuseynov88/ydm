@@ -11,21 +11,28 @@ export class ApiError extends Error {
   constructor(message, status) { super(message); this.status = status; }
 }
 
+// Açar növü: köhnə "anon" (eyJ... — JWT) və ya yeni "sb_publishable_...".
+// Yeni açar yalnız "apikey" başlığında göndərilir; Authorization-a qoyulsa Supabase rədd edir.
+const KEY = String(SUPABASE_ANON_KEY || "").trim();
+const HEADERS = { apikey: KEY, "Content-Type": "application/json" };
+if (KEY.startsWith("eyJ")) HEADERS.Authorization = `Bearer ${KEY}`;
+
 /** SQL funksiyasını çağırır. Token avtomatik əlavə olunur (login istisna). */
 export async function rpc(fn, args = {}, { auth = true } = {}) {
   const body = auth ? { p_token: session.token, ...args } : args;
   let res;
   try {
-    res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${fn}`, {
+    res = await fetch(`${SUPABASE_URL.replace(/\/+$/, "")}/rest/v1/rpc/${fn}`, {
       method: "POST",
-      headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}`, "Content-Type": "application/json" },
+      headers: HEADERS,
       body: JSON.stringify(body),
     });
   } catch {
     throw new ApiError("İnternet bağlantısı yoxdur və ya server cavab vermir", 0);
   }
   const text = await res.text();
-  const data = text ? JSON.parse(text) : null;
+  let data = null;
+  try { data = text ? JSON.parse(text) : null; } catch { data = { message: text }; }
   if (!res.ok) {
     const msg = data?.message || "Gözlənilməz xəta baş verdi";
     if (res.status === 401 && auth) window.dispatchEvent(new CustomEvent("ydm:logout"));

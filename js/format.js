@@ -46,13 +46,35 @@ export function subtract(a, b, dp = 3) {
   const { neg, i, f } = fromScaled(toScaled(x, dp) - toScaled(y, dp), dp);
   return (neg ? "-" : "") + i + "." + f;
 }
-export const isNeg = (s) => s !== null && s.startsWith("-");
-export const isZero = (s) => s !== null && /^-?0+(\.0+)?$/.test(s);
+export const isNeg = (s) => s !== null && s !== undefined && String(s).trim().startsWith("-");
+export const isZero = (s) => s !== null && s !== undefined && /^-?0+(\.0+)?$/.test(String(s).trim());
 /** decimal string-ləri toplayır */
 export function add(list, dp = 2) {
   const t = list.reduce((a, v) => a + toScaled(cleanNum(v) ?? "0", dp), 0n);
   const { neg, i, f } = fromScaled(t, dp);
   return (neg ? "-" : "") + i + "." + f;
+}
+
+/** a × b, nəticə dp rəqəmə yuvarlaqlaşdırılır (dəqiq, BigInt ilə) — yalnız ekranda göstərmək üçün */
+export function mul(a, b, dp = 2) {
+  const x = cleanNum(a), y = cleanNum(b);
+  if (x === null || y === null) return null;
+  const p = toScaled(x, 6) * toScaled(y, 6);           // 12 rəqəm miqyası
+  const div = 10n ** BigInt(12 - dp);
+  const neg = p < 0n; let q = (neg ? -p : p);
+  q = (q + div / 2n) / div;
+  const { i, f } = fromScaled(q, dp);
+  return (neg && q !== 0n ? "-" : "") + i + (dp ? "." + f : "");
+}
+/** a ÷ b (dp rəqəm) — yalnız ekranda göstərmək üçün */
+export function div(a, b, dp = 2) {
+  const x = cleanNum(a), y = cleanNum(b);
+  if (x === null || y === null || /^-?0+(\.0+)?$/.test(y)) return null;
+  const n = toScaled(x, 12) * 10n ** BigInt(dp + 1), d = toScaled(y, 12);
+  let q = n / d; const neg = q < 0n; if (neg) q = -q;
+  q = (q + 5n) / 10n;
+  const { i, f } = fromScaled(q, dp);
+  return (neg && q !== 0n ? "-" : "") + i + (dp ? "." + f : "");
 }
 
 function parts(d) {

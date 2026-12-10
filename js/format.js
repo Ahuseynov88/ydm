@@ -1,4 +1,4 @@
-// Rəqəm və tarix formatları (Azərbaycan). Pul hesabı burada aparılmır — yalnız göstərmə
+// Rəqəm və tarix formatları (Azərbaycan). Pul hesabı burada aparılmır — yalnız göstərmə.
 // və ekranda canlı "fərq" üçün dəqiq (BigInt) çıxma əməliyyatı.
 
 export const TZ = "Asia/Baku";

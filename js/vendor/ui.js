@@ -1,4 +1,4 @@
-// Ümumi ekran köməkçiləri: HTML təhlükəsizliyi, pəncərə (modal), bildiriş, ikonlar.
+// Ümumi ekran köməkçiləri: HTML təhlükəsizliyi, pəncərə (modal), bildiriş, ikonlar..
 
 /** İstifadəçi mətnini HTML-ə təhlükəsiz yerləşdirmək üçün (həmişə istifadə edin) */
 export function esc(v) {

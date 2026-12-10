@@ -1,0 +1,115 @@
+// QR TALONLAR — müştəriyə talon dəsti satmaq, çap etmək, itmiş talonu ləğv etmək.
+// Dəstin məbləği satış anında müştərinin balansından çıxılır; talonla vurulan yanacaq balansa ikinci dəfə toxunmur.
+import { rpc } from "../api.js";
+import { esc, notice, emptyBox, openModal, toast, busy, icon, $, formData } from "../ui.js";
+import { fmtNum, fmtMoney, fmtPrice, fmtDateTime, isNeg, mul, subtract } from "../format.js";
+import { printCoupons } from "../docs.js";
+
+const STATUS = { ACTIVE: ["İstifadə olunmayıb", "ok"], USED: ["İstifadə olunub", "off"], VOID: ["Ləğv edilib", "warn"] };
+const trimL = (v) => fmtNum(v, 3).replace(/,?0+$/, "");
+
+export async function render(root, ctx) {
+  const d = await rpc("api_coupon_batches", { p_station: ctx.station.id });
+  root.innerHTML = `
+    <div class="page-head"><div><h1>QR talonlar</h1><p>${esc(ctx.station.name)} · talon dəsti satılanda məbləğ müştərinin balansından çıxılır</p></div>
+      <button class="btn" id="new">${icon("plus", "ic sm")} Talon dəsti sat</button></div>
+    <div class="grid g4" style="margin-bottom:16px">
+      ${d.outstanding.map((o) => `<div class="card pad"><div class="stat-label">Satılıb, istifadə olunmayıb · ${esc(o.fuel_name)}</div>
+        <div class="stat-value mono">${fmtNum(o.liters, 0)} L</div><div class="small muted">${o.count} talon${o.expired ? ` · <span style="color:var(--warn)">${o.expired} müddəti bitib</span>` : ""}</div></div>`).join("")
+        || `<div class="card pad"><div class="stat-label">İstifadə olunmamış talon</div><div class="stat-value mono">0</div></div>`}
+    </div>
+    ${!d.rows.length ? emptyBox("Hələ talon satılmayıb. «Talon dəsti sat» ilə başlayın.") : `<div class="card"><div class="table-wrap"><table class="tbl" style="min-width:900px">
+      <thead><tr><th>Tarix və saat</th><th>Müştəri</th><th>Yanacaq</th><th class="num">Talon</th><th class="num">Cəmi litr</th><th class="num">Məbləğ</th><th>İstifadə</th><th>Etibarlıdır</th><th></th></tr></thead>
+      <tbody>${d.rows.map((b) => `<tr style="${b.status === "CANCELLED" ? "opacity:.55" : ""}">
+        <td style="white-space:nowrap">${fmtDateTime(b.created_at)}</td><td>${esc(b.customer)}</td><td>${esc(b.fuel_name)}</td>
+        <td class="num mono">${b.quantity} × ${trimL(b.liters_each)} L</td><td class="num mono">${fmtNum(mul(b.liters_each, b.quantity, 3), 0)}</td>
+        <td class="num mono">${fmtMoney(b.total)}${b.paid_cash ? `<div class="small muted">nağd</div>` : ""}</td>
+        <td>${b.status === "CANCELLED" ? `<span class="badge off">Dəst ləğv edilib</span>` : `${b.used} / ${b.quantity}${b.void ? ` · ${b.void} ləğv` : ""}`}</td>
+        <td style="white-space:nowrap">${fmtDateTime(b.valid_until)}</td>
+        <td><button class="btn ghost sm" data-open="${b.id}">Bax / çap</button></td></tr>`).join("")}</tbody></table></div></div>`}`;
+  $("#new", root).onclick = () => batchDialog(ctx, d, null, () => render(root, ctx));
+  root.querySelectorAll("[data-open]").forEach((b) => b.onclick = () => batchView(b.dataset.open, () => render(root, ctx)));
+}
+
+/** Talon dəsti satışı (Müştərilər səhifəsindən də çağırılır) */
+export async function batchDialog(ctx, d, customerId, done) {
+  d ??= await rpc("api_coupon_batches", { p_station: ctx.station.id });
+  const until = new Date(Date.now() + 90 * 86400000);
+  const untilStr = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Baku" }).format(until);
+  openModal("Talon dəsti sat", `<form id="f">
+    <label class="field"><span class="label">Müştəri</span><select class="input" name="customer_id" required><option value="">— seçin —</option>
+      ${d.customers.map((c) => `<option value="${c.id}" ${c.id === customerId ? "selected" : ""}>${esc(c.name)}${c.voen ? " · " + esc(c.voen) : ""}</option>`).join("")}</select></label>
+    <div id="cinfo" class="small muted" style="margin:-6px 0 10px"></div>
+    <label class="field"><span class="label">Yanacaq</span><select class="input" name="fuel_type_id" required>
+      ${d.fuels.map((f) => `<option value="${f.id}" data-price="${esc(f.price ?? "")}">${esc(f.name)}${f.price ? " · " + fmtPrice(f.price) : " · qiymət yoxdur"}</option>`).join("")}</select></label>
+    <div class="form-grid">
+      <label class="field"><span class="label">Bir talonda litr</span><input class="input num mono" name="liters_each" inputmode="decimal" value="20" required></label>
+      <label class="field"><span class="label">Talon sayı</span><input class="input num mono" name="quantity" inputmode="numeric" value="10" required></label>
+      <label class="field"><span class="label">Litr qiyməti (₼)</span><input class="input num mono" name="price" inputmode="decimal" required></label>
+      <label class="field"><span class="label">Etibarlıdır (günün sonuna qədər)</span><input class="input" type="date" name="valid_until" value="${untilStr}" required></label>
+    </div>
+    <div class="kv bold" id="total" style="font-size:16px;color:var(--text)"></div>
+    <label class="row" style="gap:8px;margin:10px 0"><input type="checkbox" name="paid_cash" value="true"> Müştəri indi nağd ödədi — məbləğ kassaya mədaxil olunsun</label>
+    <label class="field"><span class="label">Qeyd</span><input class="input" name="note"></label>
+    ${notice("info", "Bank köçürməsi ilə ödəyirsə: dəsti satın, ödənişi Xəzinə → «Müştəridən ödəniş» ilə yazın. Talon litri sabitdir — qiymət dəyişsə də müştəri o qədər litr alır.")}
+    <div id="fmsg"></div><button class="btn block">Sat və talonları yarat</button></form>`, {
+    onMount: (body, close) => {
+      const f = $("#f", body);
+      const price = () => { f.price.value = (f.fuel_type_id.selectedOptions[0]?.dataset.price ?? "").replace(/0+$/, "").replace(/\.$/, ""); };
+      const upd = () => {
+        const tot = mul(mul(f.liters_each.value, f.quantity.value, 3), f.price.value, 2);
+        const c = d.customers.find((x) => x.id === f.customer_id.value);
+        $("#cinfo", body).innerHTML = c ? `${c.payment_mode === "PREPAID" ? "Avans" : "Nisyə"} · balans: <b style="color:${isNeg(c.balance) ? "var(--err)" : "inherit"}">${fmtMoney(c.balance)}</b>` : "";
+        $("#total", body).innerHTML = tot ? `<span>Cəmi: ${fmtNum(mul(f.liters_each.value, f.quantity.value, 3), 0)} L</span><span class="mono">${fmtMoney(tot)}</span>` : "";
+      };
+      price(); upd();
+      f.fuel_type_id.onchange = () => { price(); upd(); };
+      f.addEventListener("input", upd); f.customer_id.onchange = upd;
+      f.onsubmit = (e) => {
+        e.preventDefault();
+        busy(f.querySelector(".btn.block"), async () => {
+          try {
+            const id = await rpc("api_coupon_batch_create", { p_station: ctx.station.id, p_data: { ...formData(f), paid_cash: f.paid_cash.checked } });
+            close(); toast("Talonlar yaradıldı"); done?.(); batchView(id, done);
+          } catch (err) { $("#fmsg", body).innerHTML = notice("error", err.message); }
+        });
+      };
+    },
+  });
+}
+
+/** Dəstin talonları: çap, tək talonun ləğvi, dəstin ləğvi */
+export async function batchView(id, done) {
+  const b = await rpc("api_coupon_batch", { p_id: id });
+  const active = b.coupons.filter((c) => c.status === "ACTIVE");
+  openModal(`Talon dəsti — ${b.customer}`, `
+    <div class="stack">
+      <div class="kv"><span>Yanacaq</span><span class="bold">${esc(b.fuel_name)} · ${b.quantity} × ${trimL(b.liters_each)} L</span></div>
+      <div class="kv"><span>Qiymət / məbləğ</span><span class="mono">${fmtPrice(b.price)} · ${fmtMoney(b.total)}${b.paid_cash ? " (nağd)" : ""}</span></div>
+      <div class="kv"><span>Satılıb / etibarlıdır</span><span>${fmtDateTime(b.created_at)} → ${fmtDateTime(b.valid_until)}</span></div>
+      ${b.status === "CANCELLED" ? notice("warn", "Dəst ləğv edilib: " + (b.cancel_reason ?? "")) : ""}
+      <div class="row">
+        ${active.length ? `<button class="btn" id="pr">${icon("print", "ic sm")} İstifadə olunmamış talonları çap et (${active.length})</button>` : ""}
+        ${b.status === "ACTIVE" && !b.coupons.some((c) => c.status === "USED") ? `<button class="btn ghost" id="cancel">Dəsti ləğv et</button>` : ""}
+      </div>
+      <div class="table-wrap"><table class="tbl"><thead><tr><th>№</th><th>Nömrə</th><th>Status</th><th></th></tr></thead>
+        <tbody>${b.coupons.map((c) => `<tr><td>${c.seq}</td><td class="mono bold">${esc(c.code)}</td>
+          <td><span class="badge ${STATUS[c.status][1]}">${STATUS[c.status][0]}</span>${c.used_at ? ` <span class="small muted">${fmtDateTime(c.used_at)}</span>` : ""}${c.void_reason ? ` <span class="small muted">${esc(c.void_reason)}</span>` : ""}</td>
+          <td style="white-space:nowrap">${c.status === "ACTIVE" ? `<button class="link" data-one="${c.id}">çap</button> · <button class="link" data-void="${c.id}">ləğv et</button>` : ""}</td></tr>`).join("")}</tbody></table></div>
+      <div class="small muted">İtmiş talonu ləğv edin — həmin talonla yanacaq verilməyəcək. Pul avtomatik qaytarılmır; razılaşma olarsa Xəzinədə ayrıca yazın.</div>
+    </div>`, {
+    wide: true,
+    onMount: (body, close) => {
+      $("#pr", body)?.addEventListener("click", () => printCoupons(b, active));
+      body.querySelectorAll("[data-one]").forEach((x) => x.onclick = () => printCoupons(b, b.coupons.filter((c) => c.id === x.dataset.one)));
+      body.querySelectorAll("[data-void]").forEach((x) => x.onclick = () => {
+        const r = prompt("Talon niyə ləğv edilir? (məs. itib)"); if (!r) return;
+        rpc("api_coupon_void", { p_id: x.dataset.void, p_reason: r }).then(() => { toast("Talon ləğv edildi"); close(); batchView(id, done); }, (e) => toast(e.message, "error"));
+      });
+      $("#cancel", body)?.addEventListener("click", () => {
+        const r = prompt("Dəst niyə ləğv edilir? Məbləğ müştərinin balansına qaytarılacaq."); if (!r) return;
+        rpc("api_coupon_batch_cancel", { p_id: id, p_reason: r }).then(() => { toast("Dəst ləğv edildi"); close(); done?.(); }, (e) => toast(e.message, "error"));
+      });
+    },
+  });
+}

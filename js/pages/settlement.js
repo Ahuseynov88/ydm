@@ -5,7 +5,7 @@
 import { rpc } from "../api.js";
 import { esc, notice, emptyBox, openModal, toast, busy, icon, $, formData, loadScript } from "../ui.js";
 import { fmtNum, fmtMoney, fmtPrice, fmtDateTime, isNeg, isZero, subtract } from "../format.js";
-import { PAY_KIND } from "../labels.js";
+import { PAY_KIND, PAY_SOURCE } from "../labels.js";
 
 export async function render(root, ctx, path) {
   const id = path.split("/")[2];
@@ -121,8 +121,8 @@ async function detail(root, ctx, shiftId) {
         <div class="small faint">${fmtDateTime(st.confirmed_at)}</div>` : ""}
       ${pays.length || exps.length ? `<details style="margin-top:8px"><summary>Ödənişlər və xərclər (${pays.length + exps.length})</summary>
         ${pays.map((p) => `<div class="kv" style="font-size:12px;${p.voided ? "text-decoration:line-through;opacity:.6" : ""}">
-          <span>${PAY_KIND[p.kind]}${p.customer ? " · " + esc(p.customer) : ""}${p.reference ? " · " + esc(p.reference) : ""} · ${fmtDateTime(p.created_at)}${p.voided ? " · ləğv: " + esc(p.void_reason) : ""}</span>
-          <span class="mono">${fmtMoney(p.amount)} ${!p.voided && !st ? `<button class="link" data-void="${p.id}">ləğv et</button>` : ""}</span></div>`).join("")}
+          <span>${PAY_KIND[p.kind]}${PAY_SOURCE[p.source] ? ` <b>(${PAY_SOURCE[p.source]})</b>` : ""}${p.customer ? " · " + esc(p.customer) : ""}${p.reference ? " · " + esc(p.reference) : ""}${p.liters ? " · " + fmtNum(p.liters, 2) + " L" : ""} · ${fmtDateTime(p.created_at)}${p.voided ? " · ləğv: " + esc(p.void_reason) : ""}</span>
+          <span class="mono">${fmtMoney(p.amount)} ${!p.voided && !st && !p.invoiced ? `<button class="link" data-void="${p.id}">ləğv et</button>` : ""}</span></div>`).join("")}
         ${exps.map((x) => `<div class="kv" style="font-size:12px;${x.status === "REJECTED" ? "text-decoration:line-through;opacity:.6" : ""}">
           <span>Xərc · ${esc(x.category)}${x.note ? " · " + esc(x.note) : ""} · <b>${{ PENDING: "gözləyir", APPROVED: "təsdiqlənib", REJECTED: "rədd" }[x.status]}</b></span>
           <span class="mono">${fmtMoney(x.amount)} ${x.status === "PENDING" && d.can_approve && !st ? `<button class="link" data-exp="${x.id}" data-ok="1">təsdiqlə</button> <button class="link muted" data-exp="${x.id}" data-ok="0">rədd et</button>` : ""}</span></div>`).join("")}

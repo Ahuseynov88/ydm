@@ -1,4 +1,4 @@
-// TALON / KART OXUT — işçi telefonun kamerası ilə QR oxudur və ya kassir USB skaner / əl ilə nömrə yazır.
+// TALON / KART OXUT — işçi telefonun kamerası ilə QR oxudur və ya kassir USB skaner / əl ilə nömrə yazır..
 // Oxudulan kod əvvəlcə yoxlanılır (heç nə yazılmır), işçi təsdiqləyəndən sonra satış növbəyə düşür.
 import { rpc } from "../api.js";
 import { esc, notice, toast, busy, icon, $, loadScript } from "../ui.js";

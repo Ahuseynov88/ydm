@@ -20,6 +20,7 @@ const ROUTES = [
   ["/cenler", "Çənlər", "tank", ["tank.view"], "tanks"],
   ["/qaimeler", "Alış qaimələri", "truck", ["purchase.manage"], "purchases"],
   ["/xezine", "Xəzinə", "wallet", ["finance.view"], "finance"],
+  ["/maas", "Maaş", "calc", ["payroll.manage"], "payroll"],
   ["/musteriler", "Müştərilər", "building", ["customer.view"], "customers"],
   ["/talonlar", "QR talonlar", "ticket", ["coupon.manage"], "coupons"],
   ["/avadanliq", "Avadanlıq", "settings2", ["equipment.manage"], "equipment"],
@@ -27,6 +28,7 @@ const ROUTES = [
   ["/istifadeciler", "İstifadəçilər və rollar", "shield", ["users.manage"], "users"],
   ["/tenzimlemeler", "Tənzimləmələr", "settings", ["settings.manage"], "settings"],
   ["/audit", "Audit jurnalı", "list", ["audit.view"], "audit"],
+  ["/arxiv", "Arxiv və bərpa", "upload", ["backup.manage"], "backup"],
 ];
 
 export const ctx = {
@@ -192,6 +194,7 @@ async function boot() {
     ctx.station = ctx.stations.find((x) => x.id === saved) ?? ctx.stations[0] ?? null;
     renderShell();
     route();
+    import("./autobackup.js").then((m) => m.startAutoBackup(ctx.can("backup.manage"))).catch(() => {});
   } catch (err) {
     if (err instanceof ApiError && err.status === 401) { session.token = null; renderLogin(); }
     else app.innerHTML = `<div class="content">${notice("error", err.message)}</div>`;

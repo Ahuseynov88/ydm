@@ -29,7 +29,7 @@ function card(n, v, newLabel, extra) {
       <div>
         <div class="cap">${k === "electronic" ? "Elektron" : "Manual"}</div>
         <div class="kv"><span>${esc(n.base?.label ?? "Əvvəlki")}</span><span class="mono">${n.base ? fmtNum(n.base[k], 3) : "—"}</span></div>
-        <input class="input num mono" inputmode="decimal" data-id="${n.id}" data-k="${k}" value="${esc(v[k])}"
+        <input class="input num mono" inputmode="decimal" autocomplete="off" data-id="${n.id}" data-k="${k}" value="${esc(v[k])}"
                placeholder="${esc(newLabel)}" aria-label="${esc(n.name)} ${k === "electronic" ? "elektron" : "manual"} ${esc(newLabel)}">
         <div class="kv" data-diff="${k}"><span>Fərq</span><span class="mono">—</span></div>
       </div>`).join("")}

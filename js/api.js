@@ -1,4 +1,4 @@
-// Supabase ilə əlaqə. Proqram bazaya yalnız SQL funksiyaları (api_*) vasitəsilə müraciət edir..
+// Supabase ilə əlaqə. Proqram bazaya yalnız SQL funksiyaları (api_*) vasitəsilə müraciət edir.
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "./config.js";
 
 const TOKEN_KEY = "ydm_token";
@@ -11,7 +11,7 @@ export class ApiError extends Error {
   constructor(message, status) { super(message); this.status = status; }
 }
 
-// Açar növü: köhnə "anon" (eyJ... — JWT) və ya yeni "sb_publishable_..."..
+// Açar növü: köhnə "anon" (eyJ... — JWT) və ya yeni "sb_publishable_...".
 // Yeni açar yalnız "apikey" başlığında göndərilir; Authorization-a qoyulsa Supabase rədd edir.
 const KEY = String(SUPABASE_ANON_KEY || "").trim();
 const HEADERS = { apikey: KEY, "Content-Type": "application/json" };

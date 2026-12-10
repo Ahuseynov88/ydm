@@ -15,6 +15,9 @@ export const ACTIONS = {
   COUPON_BATCH: "Talon dəsti satıldı", COUPON_BATCH_CANCEL: "Talon dəsti ləğv edildi", COUPON_VOID: "Talon ləğv edildi",
   COUPON_REDEEM: "Talonla yanacaq", VEHICLE_FILL: "Avtomobil kartı ilə yanacaq", CARD_RENEW: "Kart yeniləndi",
   SALES_INVOICE: "Satış qaiməsi", SALES_INVOICE_CANCEL: "Satış qaiməsi ləğv edildi",
+  DELETE: "Silindi", FIN_CORRECT: "Xəzinə: rəhbər düzəlişi", PURCHASE_CORRECT: "Qaimə düzəlişi", RESTORE: "Arxivdən bərpa", DATA_WIPE: "Məlumat silindi",
+  PAYROLL_BUILD: "Maaş hesablandı", PAYROLL_EDIT: "Maaş sətri dəyişdi", PAYROLL_APPROVE: "Maaş təsdiqləndi", PAYROLL_REOPEN: "Maaş təsdiqi geri alındı",
+  PAYROLL_PAY: "Maaş ödənildi", PAYROLL_UNPAY: "Maaş ödənişi geri alındı",
 };
 export const ENTITIES = {
   station: "Məntəqə", fuel_type: "Yanacaq növü", tank: "Çən", dispenser: "Kalonka", nozzle: "Tapança", employee: "İşçi",
@@ -23,6 +26,7 @@ export const ENTITIES = {
   payment: "Nağdsız ödəniş", expense: "Xərc", settlement: "Hesablaşma", attendance: "Davamiyyət", customer: "Müştəri",
   fin_transaction: "Xəzinə əməliyyatı", fin_account: "Pul hesabı", fin_category: "Xəzinə kateqoriyası",
   vehicle: "Avtomobil", coupon_batch: "Talon dəsti", coupon: "Talon", sales_invoice: "Satış qaiməsi",
+  payroll: "Maaş", system: "Sistem", expense_category: "Xərc kateqoriyası",
 };
 
 export const PAY_KIND = { CARD: "Kart (POS)", COUPON: "Talon", CREDIT: "Nisyə" };

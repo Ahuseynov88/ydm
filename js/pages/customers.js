@@ -1,8 +1,9 @@
 // MÜŞTƏRİLƏR — korporativ müştərilər, avans / nisyə, avtomobillər (QR kart), talonlar, satış qaimələri, üzləşmə aktı.
+// Müştəri yanacağı götürdüyü anda borclanır: avtomobil kartı, QR talonun istifadəsi, əl ilə nisyə, çəndən topdan satış.
 import { rpc } from "../api.js";
 import { esc, notice, emptyBox, openModal, toast, busy, icon, $, formData, loadScript } from "../ui.js";
 import { fmtNum, fmtMoney, fmtPrice, fmtDateTime, isNeg, add } from "../format.js";
-import { PAY_MODE, PAY_SOURCE } from "../labels.js";
+import { PAY_MODE } from "../labels.js";
 import { printVehicleCards, printInvoice, printAct } from "../docs.js";
 import { batchDialog, batchView } from "./coupons.js";
 import { canDelete, askDelete } from "../actions.js";
@@ -40,7 +41,8 @@ async function list(root, ctx) {
   const adv = add(d.rows.filter((c) => !isNeg(c.balance)).map((c) => c.balance));
   root.innerHTML = `
     <div class="page-head"><div><h1>Müştərilər</h1><p>Korporativ müştərilər, avtomobil kartları, talonlar, qaimələr</p></div>
-      ${d.can_manage ? `<button class="btn" id="new">${icon("plus", "ic sm")} Müştəri</button>` : ""}</div>
+      <div class="row">${ctx.can("tank.manage") ? `<a class="btn ghost" href="#/topdan">${icon("truck", "ic sm")} Topdan satış</a>` : ""}
+      ${d.can_manage ? `<button class="btn" id="new">${icon("plus", "ic sm")} Müştəri</button>` : ""}</div></div>
     <div class="grid g3" style="margin-bottom:16px">
       <div class="card pad"><div class="stat-label">Müştərilərin borcu</div><div class="stat-value mono" style="color:var(--err)">${fmtMoney(debt)}</div></div>
       <div class="card pad"><div class="stat-label">Müştərilərin avansı</div><div class="stat-value mono" style="color:var(--ok)">${fmtMoney(adv)}</div></div>
@@ -89,7 +91,7 @@ let tab = "vehicles";
 async function detail(root, ctx, id) {
   const d = await rpc("api_customer", { p_id: id });
   const c = d.customer;
-  const T = [["vehicles", `Avtomobillər (${d.vehicles.filter((v) => v.active).length})`], ["coupons", "QR talonlar"], ["sales", "Satışlar"], ["invoices", "Satış qaimələri"], ["act", "Üzləşmə aktı"]];
+  const T = [["vehicles", `Avtomobillər (${d.vehicles.filter((v) => v.active).length})`], ["coupons", "QR talonlar"], ["sales", "Götürmələr"], ["invoices", "Satış qaimələri"], ["act", "Üzləşmə aktı"]];
   const reload = () => detail(root, ctx, id);
   root.innerHTML = `
     <div class="page-head"><div><h1>${esc(c.name)}</h1><p>${c.voen ? "VÖEN " + esc(c.voen) + " · " : ""}${PAY_MODE[c.payment_mode]}${c.payment_mode === "CREDIT" ? (c.credit_limit ? ` · limit ${fmtMoney(c.credit_limit)}` : " · limitsiz") : ""}${c.active ? "" : " · <b>deaktiv</b>"}</p></div>
@@ -115,7 +117,7 @@ async function detail(root, ctx, id) {
   const body = $("#body", root);
   if (tab === "vehicles") return vehiclesTab(body, ctx, d, reload);
   if (tab === "coupons") return couponsTab(body, ctx, d, reload);
-  if (tab === "sales") return salesTab(body, d);
+  if (tab === "sales") return salesTab(body, ctx, d);
   if (tab === "invoices") return invoicesTab(body, ctx, d, reload);
   return actTab(body, ctx, d);
 }
@@ -182,25 +184,40 @@ function vehicleForm(d, v, done) {
 }
 
 function couponsTab(body, ctx, d, reload) {
+  const s = d.coupon_summary ?? {};
   body.innerHTML = `
-    ${d.can_coupon ? `<div class="row" style="margin-bottom:12px"><button class="btn" id="sell">${icon("plus", "ic sm")} Talon dəsti sat</button></div>` : ""}
-    ${!d.batches.length ? emptyBox("Bu müştəriyə talon satılmayıb.") : `<div class="card"><div class="table-wrap"><table class="tbl">
-      <thead><tr><th>Tarix və saat</th><th>Yanacaq</th><th class="num">Talon</th><th class="num">Məbləğ</th><th>İstifadə</th><th>Etibarlıdır</th><th></th></tr></thead>
+    <div class="grid g4" style="margin-bottom:12px">
+      <div class="card pad"><div class="stat-label">Verilib</div><div class="stat-value mono">${s.total ?? 0}</div></div>
+      <div class="card pad"><div class="stat-label">İstifadə olunub</div><div class="stat-value mono">${s.used ?? 0}</div></div>
+      <div class="card pad"><div class="stat-label">Qalır (etibarlı)</div><div class="stat-value mono" style="color:var(--ok)">${s.active ?? 0}</div><div class="small muted">${fmtNum(s.active_liters ?? 0, 0)} L</div></div>
+      <div class="card pad"><div class="stat-label">Ləğv / müddəti bitib</div><div class="stat-value mono">${s.void ?? 0} / <span style="color:var(--warn)">${s.expired ?? 0}</span></div></div>
+    </div>
+    ${d.can_coupon ? `<div class="row" style="margin-bottom:12px"><button class="btn" id="sell">${icon("plus", "ic sm")} Talon dəsti ver</button></div>` : ""}
+    ${!d.batches.length ? emptyBox("Bu müştəriyə talon verilməyib.") : `<div class="card"><div class="table-wrap"><table class="tbl">
+      <thead><tr><th>Tarix və saat</th><th>Yanacaq</th><th class="num">Talon</th><th class="num">Nominal</th><th>Borclanma</th><th>İstifadə</th><th>Etibarlıdır</th><th></th></tr></thead>
       <tbody>${d.batches.map((b) => `<tr style="${b.status === "CANCELLED" ? "opacity:.55" : ""}"><td>${fmtDateTime(b.created_at)}</td><td>${esc(b.fuel_name)}</td>
         <td class="num mono">${b.quantity} × ${trimL(b.liters_each)} L</td><td class="num mono">${fmtMoney(b.total)}</td>
+        <td class="small">${b.debit_mode === "ISSUE" ? "verilərkən (köhnə qayda)" : "istifadə olunanda"}${b.invoice_mode === "ISSUE" && b.debit_mode === "USE" ? "<div class='muted'>qaimə verilərkən</div>" : ""}</td>
         <td>${b.status === "CANCELLED" ? "ləğv edilib" : `${b.used} / ${b.quantity}${b.void ? ` · ${b.void} ləğv` : ""}`}</td><td>${fmtDateTime(b.valid_until)}</td>
-        <td>${d.can_coupon ? `<button class="btn ghost sm" data-open="${b.id}">Bax / çap</button>` : ""}</td></tr>`).join("")}</tbody></table></div></div>`}`;
+        <td>${d.can_coupon ? `<button class="btn ghost sm" data-open="${b.id}">Bax / çap</button>` : ""}</td></tr>`).join("")}</tbody></table></div></div>`}
+    <p class="small muted" style="margin-top:8px">Talon verilərkən müştəri borclanmır — hər talon istifadə olunanda o anın qiyməti ilə borclanır.</p>`;
   $("#sell", body)?.addEventListener("click", () => batchDialog(ctx, null, d.customer.id, reload));
   body.querySelectorAll("[data-open]").forEach((b) => b.onclick = () => batchView(b.dataset.open, reload));
 }
 
-function salesTab(body, d) {
-  body.innerHTML = !d.recent.length ? emptyBox("Satış yoxdur.") : `<div class="card"><div class="table-wrap"><table class="tbl">
-    <thead><tr><th>Tarix və saat</th><th>Növ</th><th>Avtomobil / talon</th><th>Yanacaq</th><th class="num">Litr</th><th class="num">Məbləğ</th></tr></thead>
-    <tbody>${d.recent.map((r) => `<tr><td>${fmtDateTime(r.at)}</td><td>${r.source === "MANUAL" ? (r.kind === "COUPON" ? "Talon (əl ilə)" : "Nisyə") : esc(PAY_SOURCE[r.source])}</td>
-      <td class="mono">${esc(r.plate ?? r.coupon_code ?? r.reference ?? "")}</td><td>${esc(r.fuel_name ?? "")}</td>
-      <td class="num mono">${r.liters ? fmtNum(r.liters, 2) : ""}</td><td class="num mono">${fmtMoney(r.amount)}${r.source === "COUPON_QR" ? `<div class="small muted">dəstdən</div>` : ""}</td></tr>`).join("")}</tbody></table></div>
-    <p class="small muted" style="padding:0 16px 12px">Son 50 satış. QR talonla vurulan yanacaq balansdan çıxılmır — talon dəsti satılanda çıxılıb.</p></div>`;
+function salesTab(body, ctx, d) {
+  body.innerHTML = `
+    <div class="row" style="margin-bottom:12px">
+      ${ctx.can("settlement.manage") ? `<a class="btn ghost" href="#/hesablasma">${icon("wallet", "ic sm")} Nisyə yaz (Hesablaşma → işçi → + Nisyə)</a>` : ""}
+      ${ctx.can("tank.manage") ? `<a class="btn ghost" href="#/topdan">${icon("truck", "ic sm")} Çəndən topdan satış</a>` : ""}
+    </div>
+    ${!d.recent.length ? emptyBox("Götürmə yoxdur.") : `<div class="card"><div class="table-wrap"><table class="tbl">
+    <thead><tr><th>Tarix və saat</th><th>Növ</th><th>Təfərrüat</th><th>Yanacaq</th><th class="num">Litr</th><th class="num">Məbləğ</th><th>Qaimə</th></tr></thead>
+    <tbody>${d.recent.map((r) => `<tr><td style="white-space:nowrap">${fmtDateTime(r.at)}</td><td>${esc(r.doc)}</td>
+      <td class="small">${esc(r.descr ?? "")}</td><td>${esc(r.fuel_name ?? "")}</td>
+      <td class="num mono">${r.liters ? fmtNum(r.liters, 2) : ""}</td><td class="num mono">${fmtMoney(r.amount)}</td>
+      <td>${r.invoiced ? `<span class="badge ok">var</span>` : `<span class="badge off">yox</span>`}</td></tr>`).join("")}</tbody></table></div>
+    <p class="small muted" style="padding:0 16px 12px">Son 50 götürmə: avtomobil kartı, QR talonun istifadəsi, əl ilə nisyə və topdan satış — hamısı müştərinin hesabına borc kimi yazılır.</p></div>`}`;
 }
 
 function invoicesTab(body, ctx, d, reload) {
@@ -232,6 +249,9 @@ function invoicesTab(body, ctx, d, reload) {
         <tbody>${p.lines.map((l) => `<tr><td>${esc(l.fuel_name)}</td><td class="num mono">${l.liters ? fmtNum(l.liters, 3) : "—"}</td><td class="num mono">${fmtNum(l.road_tax, 2)}</td>
           <td class="num mono">${fmtNum(l.net, 2)}</td><td class="num mono">${fmtNum(l.vat, 2)}</td><td class="num mono bold">${fmtNum(l.amount, 2)}</td></tr>`).join("")}</tbody>
         <tfoot><tr><td colspan="5">Cəmi (${p.items.length} satış)</td><td class="num mono">${fmtMoney(tot)}</td></tr></tfoot></table></div>
+        <details style="margin:6px 0"><summary>Satışların siyahısı (${p.items.length})</summary><div class="table-wrap"><table class="tbl">
+          ${p.items.map((i) => `<tr><td class="small" style="white-space:nowrap">${fmtDateTime(i.at)}</td><td class="small">${esc(i.descr ?? "")}</td><td>${esc(i.fuel_name ?? "")}</td>
+            <td class="num mono">${i.liters ? fmtNum(i.liters, 2) : ""}</td><td class="num mono">${fmtNum(i.amount, 2)}</td></tr>`).join("")}</table></div></details>
         <div class="row"><input class="input" id="note" placeholder="Qeyd (istəyə görə)" style="flex:1"><button class="btn" id="create">Qaiməni yarat</button></div>`;
       $("#create", body).onclick = (e2) => busy(e2.currentTarget, async () => {
         try {

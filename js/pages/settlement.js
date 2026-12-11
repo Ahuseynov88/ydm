@@ -2,9 +2,11 @@
 //   Satış (işçi)   = Σ açar litri × dövrün qiyməti
 //   Təhvil verməli = Satış − kart − talon − nisyə − təsdiqlənmiş xərclər
 //   Fərq           = Faktiki təhvil − Təhvil verməli  (+ artıq, − kəsir)
+// Nisyə: müştəri talonsuz yanacaq götürəndə litr yazılır — məbləğ həmin satış dövrünün qiyməti ilə hesablanır,
+// işçinin nağd borcundan çıxılır və müştərinin hesabına yazılır (ay sonu satış qaiməsinə düşür).
 import { rpc } from "../api.js";
 import { esc, notice, emptyBox, openModal, toast, busy, icon, $, formData, loadScript } from "../ui.js";
-import { fmtNum, fmtMoney, fmtPrice, fmtDateTime, isNeg, isZero, subtract } from "../format.js";
+import { fmtNum, fmtMoney, fmtPrice, fmtDateTime, isNeg, isZero, subtract, mul } from "../format.js";
 import { PAY_KIND, PAY_SOURCE } from "../labels.js";
 
 export async function render(root, ctx, path) {
@@ -18,7 +20,7 @@ async function list(root, ctx) {
     <div class="page-head"><div><h1>Növbə hesablaşması</h1><p>${esc(ctx.station.name)} · işçi üzrə satış, nağdsız ödənişlər, xərclər və təhvil</p></div></div>
     ${!rows.length ? emptyBox("Hələ növbə yoxdur.") : `<div class="grid g3">${rows.map((s) => {
       const done = s.status === "CLOSED" && s.settled_count >= s.employee_count && s.employee_count > 0;
-      const badge = s.status === "OPEN" ? `<span class="badge warn">Növbə açıqdır</span>`
+      const badge = s.status === "OPEN" ? `<span class="badge warn">${s.paused ? "Dayandırılıb" : "Növbə açıqdır"}</span>`
         : done ? `<span class="badge ok">Tamamlanıb</span>` : `<span class="badge off">${s.settled_count}/${s.employee_count} təsdiqlənib</span>`;
       return `<a class="card pad click" href="#/hesablasma/${s.id}" style="display:block">
         <div class="kv" style="font-size:14px;color:var(--text)"><span class="bold">${fmtDateTime(s.opened_at)}</span>${badge}</div>
@@ -121,7 +123,7 @@ async function detail(root, ctx, shiftId) {
         <div class="small faint">${fmtDateTime(st.confirmed_at)}</div>` : ""}
       ${pays.length || exps.length ? `<details style="margin-top:8px"><summary>Ödənişlər və xərclər (${pays.length + exps.length})</summary>
         ${pays.map((p) => `<div class="kv" style="font-size:12px;${p.voided ? "text-decoration:line-through;opacity:.6" : ""}">
-          <span>${PAY_KIND[p.kind]}${PAY_SOURCE[p.source] ? ` <b>(${PAY_SOURCE[p.source]})</b>` : ""}${p.customer ? " · " + esc(p.customer) : ""}${p.reference ? " · " + esc(p.reference) : ""}${p.liters ? " · " + fmtNum(p.liters, 2) + " L" : ""} · ${fmtDateTime(p.created_at)}${p.voided ? " · ləğv: " + esc(p.void_reason) : ""}</span>
+          <span>${PAY_KIND[p.kind]}${PAY_SOURCE[p.source] ? ` <b>(${PAY_SOURCE[p.source]})</b>` : ""}${p.customer ? " · " + esc(p.customer) : ""}${p.reference ? " · " + esc(p.reference) : ""}${p.liters ? " · " + fmtNum(p.liters, 2) + " L" : ""}${p.source === "MANUAL" && p.plate ? " · " + esc(p.plate) : ""}${p.driver_name ? " · " + esc(p.driver_name) : ""} · ${fmtDateTime(p.taken_at ?? p.created_at)}${p.voided ? " · ləğv: " + esc(p.void_reason) : ""}</span>
           <span class="mono">${fmtMoney(p.amount)} ${!p.voided && !st && !p.invoiced ? `<button class="link" data-void="${p.id}">ləğv et</button>` : ""}</span></div>`).join("")}
         ${exps.map((x) => `<div class="kv" style="font-size:12px;${x.status === "REJECTED" ? "text-decoration:line-through;opacity:.6" : ""}">
           <span>Xərc · ${esc(x.category)}${x.note ? " · " + esc(x.note) : ""} · <b>${{ PENDING: "gözləyir", APPROVED: "təsdiqlənib", REJECTED: "rədd" }[x.status]}</b></span>
@@ -177,11 +179,13 @@ async function detail(root, ctx, shiftId) {
 }
 
 const trim = (s) => { s = s ?? ""; return s.includes(".") ? s.replace(/0+$/, "").replace(/\.$/, "") : s; };
+const localNow = () => new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Baku", dateStyle: "short", timeStyle: "short" }).format(new Date()).replace(" ", "T");
 
-function formModal(title, html, submit) {
+function formModal(title, html, submit, onMount) {
   openModal(title, `<form id="f">${html}<div id="fmsg"></div><button class="btn block">Yadda saxla</button></form>`, {
     onMount: (body, close) => {
       const f = $("#f", body);
+      onMount?.(f, body);
       f.onsubmit = (e) => {
         e.preventDefault();
         busy(f.querySelector("button[class~=block]"), async () => {
@@ -194,27 +198,67 @@ function formModal(title, html, submit) {
 
 function payDialog(d, shiftId, empId, kind, done) {
   const emp = d.employees.find((e) => e.employee_id === empId);
+  const periods = d.periods ?? [];
+  const lastP = periods[periods.length - 1];
+  const fuels = new Map(); periods.forEach((p) => (p.fuels ?? []).forEach((f) => fuels.set(f.fuel_type_id, f.fuel_name)));
+  const byLiters = kind !== "CARD";
   formModal(`${PAY_KIND[kind]} — ${emp.name}`, `
-    <label class="field"><span class="label">Məbləğ (₼)</span><input class="input num mono" name="amount" inputmode="decimal" required></label>
     ${kind !== "CARD" ? `
-      <label class="field"><span class="label">Müştəri</span><select class="input" name="customer_id" id="cust">
+      <label class="field"><span class="label">Müştəri</span><select class="input" name="customer_id" id="cust" required>
         <option value="">— seçin —</option>${d.customers.map((c) => `<option value="${c.id}">${esc(c.name)}${c.voen ? " · " + esc(c.voen) : ""}</option>`).join("")}
         <option value="__new">+ Yeni müştəri</option></select></label>
       <div id="newc" class="hidden form-grid">
         <label class="field"><span class="label">Müştərinin adı</span><input class="input" name="new_name"></label>
         <label class="field"><span class="label">VÖEN (istəyə görə)</span><input class="input mono" name="new_voen" inputmode="numeric"></label>
+      </div>
+      <div class="seg" role="tablist" style="margin:4px 0 10px">
+        <label><input type="radio" name="mode" value="L" checked> Litrlə (məbləğ avtomatik)</label>
+        <label><input type="radio" name="mode" value="A"> Yalnız məbləğ</label>
+      </div>
+      <div id="lbox" class="form-grid">
+        <label class="field"><span class="label">Yanacaq</span><select class="input" name="fuel_type_id">${[...fuels].map(([id, n]) => `<option value="${id}">${esc(n)}</option>`).join("")}</select></label>
+        <label class="field"><span class="label">Litr</span><input class="input num mono" name="liters" inputmode="decimal" placeholder="məs. 20"></label>
+        ${periods.length > 1 ? `<label class="field" style="grid-column:1/-1"><span class="label">Hansı qiymətlə (satış dövrü)</span><select class="input" name="period_id">
+          ${periods.map((p) => `<option value="${p.id}" ${p.id === lastP?.id ? "selected" : ""}>Dövr #${p.seq} · ${fmtDateTime(p.started_at)} – ${p.ended_at ? fmtDateTime(p.ended_at) : "indi"}</option>`).join("")}</select></label>` : ""}
       </div>` : ""}
-    <label class="field"><span class="label">${kind === "CARD" ? "POS çek nömrəsi" : kind === "COUPON" ? "Talon nömrəsi" : "Sənəd / maşın nömrəsi"} (istəyə görə)</span><input class="input" name="reference"></label>
-    <label class="field"><span class="label">Qeyd</span><input class="input" name="note"></label>`,
+    <label class="field ${byLiters ? "hidden" : ""}" id="abox"><span class="label">Məbləğ (₼)</span><input class="input num mono" name="amount" inputmode="decimal" ${byLiters ? "" : "required"}></label>
+    <div class="kv bold" id="sum" style="font-size:16px;color:var(--text)"></div>
+    ${kind !== "CARD" ? `
+      <div class="form-grid">
+        <label class="field"><span class="label">Götürmə vaxtı</span><input class="input" type="datetime-local" name="taken_at" value="${localNow()}"></label>
+        <label class="field"><span class="label">Maşın nömrəsi</span><input class="input mono" name="plate" placeholder="10-AB-123" autocapitalize="characters"></label>
+        <label class="field"><span class="label">Sürücünün adı</span><input class="input" name="driver_name"></label>
+        <label class="field"><span class="label">${kind === "COUPON" ? "Talon nömrəsi" : "Sənəd nömrəsi"} (istəyə görə)</span><input class="input" name="reference"></label>
+      </div>` : `<label class="field"><span class="label">POS çek nömrəsi (istəyə görə)</span><input class="input" name="reference"></label>`}
+    <label class="field"><span class="label">Qeyd</span><input class="input" name="note"></label>
+    ${kind === "CREDIT" ? notice("info", "Nisyə işçinin nağd təhvilindən çıxılır və müştərinin hesabına borc kimi yazılır. Ay sonu müştəri səhifəsində satış qaiməsinə düşür.") : ""}`,
     async (v) => {
       let customer = v.customer_id;
-      if (customer === "__new") {
-        customer = await rpc("api_customer_save", { p_data: { name: v.new_name, voen: v.new_voen } });
-      }
-      await rpc("api_payment_save", { p_shift: shiftId, p_data: { employee_id: empId, kind, amount: v.amount, customer_id: customer || null, reference: v.reference, note: v.note } });
+      if (customer === "__new") customer = await rpc("api_customer_save", { p_data: { name: v.new_name, voen: v.new_voen } });
+      const lit = kind !== "CARD" && v.mode === "L";
+      await rpc("api_payment_save", { p_shift: shiftId, p_data: {
+        employee_id: empId, kind, customer_id: customer || null, reference: v.reference, note: v.note,
+        amount: lit ? null : v.amount, fuel_type_id: lit ? v.fuel_type_id : null, liters: lit ? v.liters : null, period_id: lit ? (v.period_id || null) : null,
+        plate: v.plate, driver_name: v.driver_name, taken_at: v.taken_at ? v.taken_at + ":00+04:00" : null } });
       toast("Yazıldı"); done();
+    },
+    (f, body) => {
+      const cust = $("#cust", body);
+      cust?.addEventListener("change", () => $("#newc", body).classList.toggle("hidden", cust.value !== "__new"));
+      if (kind === "CARD") return;
+      const price = () => {
+        const pid = f.period_id?.value ?? lastP?.id;
+        return (periods.find((p) => p.id === pid)?.fuels ?? []).find((x) => x.fuel_type_id === f.fuel_type_id.value)?.price;
+      };
+      const upd = () => {
+        const lit = f.mode.value === "L";
+        $("#lbox", body).classList.toggle("hidden", !lit); $("#abox", body).classList.toggle("hidden", lit);
+        f.amount.required = !lit; f.liters.required = lit;
+        const p = price(), amt = lit ? mul(f.liters.value, p, 2) : null;
+        $("#sum", body).innerHTML = lit ? (p ? `<span>${fmtPrice(p)} / L</span><span class="mono">${amt ? fmtMoney(amt) : "—"}</span>` : `<span style="color:var(--err)">Bu yanacaq həmin dövrdə satılmayıb</span>`) : "";
+      };
+      f.addEventListener("input", upd); f.addEventListener("change", upd); upd();
     });
-  document.getElementById("cust")?.addEventListener("change", (e) => document.getElementById("newc").classList.toggle("hidden", e.target.value !== "__new"));
 }
 
 function expenseDialog(d, shiftId, empId, done) {
@@ -270,8 +314,8 @@ function importDialog(d, shiftId, done) {
             // CSV mətn kimi oxunur: əvvəl UTF-8, alınmasa Windows-1254 (Azərbaycan/Türk Windows kodlaşdırması)
             const buf = await file.arrayBuffer();
             let text = new TextDecoder("utf-8").decode(buf);
-            if (text.includes("\uFFFD")) text = new TextDecoder("windows-1254").decode(buf);
-            wb = window.XLSX.read(text.replace(/^\uFEFF/, ""), { type: "string", cellDates: true, raw: true });
+            if (text.includes("�")) text = new TextDecoder("windows-1254").decode(buf);
+            wb = window.XLSX.read(text.replace(/^﻿/, ""), { type: "string", cellDates: true, raw: true });
           } else {
             wb = window.XLSX.read(await file.arrayBuffer(), { type: "array", cellDates: true });
           }

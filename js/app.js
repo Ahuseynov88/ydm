@@ -3,9 +3,9 @@ import { rpc, session, ApiError } from "./api.js";
 import { esc, icon, $, $$, notice, openModal, toast, busy, formData } from "./ui.js";
 import { SUPABASE_URL } from "./config.js";
 
-/** Logo: img/logo.png varsa şəkil, yoxdursa "Y" nişanı */
+/** Logo: Yuza nişanı (img/yuza-icon.svg); fayl yoxdursa "Y" hərfi */
 export function logoHtml(size = 36) {
-  return `<div class="logo" style="width:${size}px;height:${size}px"><img src="img/logo.png" alt="" onerror="this.remove()"><span>Y</span></div>`;
+  return `<div class="logo" style="width:${size}px;height:${size}px"><img src="img/yuza-icon.svg" alt="" onerror="this.remove()"><span>Y</span></div>`;
 }
 
 // Menyu: [ünvan, ad, ikon, lazım olan icazə(lər), səhifə faylı]
@@ -14,10 +14,12 @@ const ROUTES = [
   ["/sayqaclar", "Sayğaclar", "pump", ["meter.write"], "meters"],
   ["/oxut", "Talon / kart oxut", "scan", ["scan.use"], "scan"],
   ["/novbeler", "Növbələr", "clock", ["shift.manage", "reports.view"], "shifts"],
+  ["/qrafik", "Növbə qrafiki", "list", ["shift.manage", "employees.view"], "roster"],
   ["/hesablasma", "Hesablaşma", "wallet", ["settlement.manage"], "settlement"],
   ["/davamiyyet", "Davamiyyət", "qr", ["attendance.view"], "attendance"],
   ["/qiymetler", "Qiymətlər", "tag", ["price.view"], "prices"],
   ["/cenler", "Çənlər", "tank", ["tank.view"], "tanks"],
+  ["/topdan", "Topdan satış", "truck", ["tank.view"], "wholesale"],
   ["/qaimeler", "Alış qaimələri", "truck", ["purchase.manage"], "purchases"],
   ["/xezine", "Xəzinə", "wallet", ["finance.view"], "finance"],
   ["/maas", "Maaş", "calc", ["payroll.manage"], "payroll"],
@@ -45,10 +47,11 @@ function renderLogin(msg) {
   const notConfigured = SUPABASE_URL.includes("XXXXXXXX");
   app.innerHTML = `
     <div class="login">
-      <form class="card" id="login-form" autocomplete="on">
-        <div class="row" style="gap:12px">
-          ${logoHtml(44)}
-          <div><h1 style="font-size:18px">YDM</h1><div class="small muted">Yanacaqdoldurma məntəqəsi idarəetmə sistemi</div></div>
+      <form class="card login-card" id="login-form" autocomplete="on">
+        <div class="login-brand">
+          <img src="img/yuza-logo.svg" alt="" class="login-mark" onerror="this.remove()">
+          <div class="login-word"><span>Yu</span><b>Za</b> <i>YDM</i></div>
+          <div class="login-sub">YANACAQDOLDURMA MƏNTƏQƏSİ İDARƏETMƏ SİSTEMİ</div>
         </div>
         ${notConfigured ? notice("warn", "js/config.js faylında Supabase ünvanı və açarı yazılmayıb.") : ""}
         <label class="field"><span class="label">İstifadəçi adı</span><input class="input" name="username" autocomplete="username" autocapitalize="none" required></label>
@@ -86,7 +89,7 @@ function renderShell() {
   app.innerHTML = `
     <div class="layout">
       <aside class="sidebar" id="sidebar">
-        <div class="brand">${logoHtml()}<div><div class="bold">YDM</div><div class="small muted">İdarəetmə sistemi</div></div></div>
+        <div class="brand">${logoHtml(38)}<div><div class="brand-name">Yu<b>Za</b> <span>YDM</span></div><div class="small muted">Yanacaq idarəetmə</div></div></div>
         <nav class="nav">${nav.map(([path, label, ic]) => `<a href="#${path}" data-path="${path}">${icon(ic)} ${esc(label)}</a>`).join("")}</nav>
       </aside>
       <div class="overlay" id="overlay"></div>

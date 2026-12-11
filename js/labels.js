@@ -2,17 +2,19 @@
 export const ACTIONS = {
   CREATE: "Yaradıldı", UPDATE: "Dəyişdirildi", ACTIVATE: "Aktiv edildi", DEACTIVATE: "Deaktiv edildi",
   LOGIN: "Giriş", LOGIN_FAILED: "Uğursuz giriş", SHIFT_OPEN: "Növbə açıldı", SHIFT_CLOSE: "Növbə bağlandı",
+  SHIFT_PAUSE: "Növbə dayandırıldı", SHIFT_RESUME: "Növbə davam etdi", SHIFT_STAFF_CHANGE: "Növbədə işçi dəyişdi", ROSTER_SAVE: "Növbə qrafiki",
   PRICE_CHANGE: "Qiymət dəyişdi", METER_CORRECTION: "Sayğac düzəlişi", SETTING_CHANGE: "Tənzimləmə dəyişdi",
   ROLE_PERMISSIONS: "Rol icazələri", PASSWORD_RESET: "Şifrə dəyişdi",
   KEY_SALES_SAVE: "Açar satışı yazıldı", KEY_SALES_IMPORT: "Açar satışı import", VOID: "Ləğv edildi",
   APPROVE: "Təsdiqləndi", REJECT: "Rədd edildi", SETTLEMENT_CONFIRM: "Hesablaşma təsdiqləndi", SETTLEMENT_CANCEL: "Hesablaşma ləğv edildi",
   TANK_OPENING: "Çən: ilkin qalıq", TANK_TRANSFER: "Çən: köçürmə", TANK_DRAIN: "Çən: boşaltma", TANK_DIRECT_SALE: "Çən: birbaşa satış",
   TANK_MEASURE: "Çən: ölçmə", TANK_MOVEMENT_CANCEL: "Çən hərəkəti ləğv", TANK_CALIBRATION: "Dərəcələmə cədvəli",
+  CUSTOMER_SALE: "Topdan satış", CUSTOMER_SALE_CANCEL: "Topdan satış ləğv edildi",
   PURCHASE_POST: "Qaimə təsdiqləndi", PURCHASE_CANCEL: "Qaimə ləğv edildi",
   ATTENDANCE_IN: "Gəliş (QR)", ATTENDANCE_OUT: "Gediş (QR)", ATTENDANCE_MARK: "Davamiyyət qeydi", PIN_SET: "PIN təyin edildi",
   FIN_INCOME: "Xəzinə: gəlir", FIN_EXPENSE: "Xəzinə: xərc", FIN_TRANSFER: "Xəzinə: köçürmə", FIN_OPENING: "Xəzinə: ilkin qalıq",
   FIN_CUSTOMER_RECEIPT: "Müştəridən ödəniş", FIN_SUPPLIER_PAYMENT: "Təchizatçıya ödəniş", FIN_POS_TO_BANK: "POS → bank", FIN_CANCEL: "Xəzinə: ləğv",
-  COUPON_BATCH: "Talon dəsti satıldı", COUPON_BATCH_CANCEL: "Talon dəsti ləğv edildi", COUPON_VOID: "Talon ləğv edildi",
+  COUPON_BATCH: "Talon dəsti verildi", COUPON_BATCH_CANCEL: "Talon dəsti ləğv edildi", COUPON_VOID: "Talon ləğv edildi",
   COUPON_REDEEM: "Talonla yanacaq", VEHICLE_FILL: "Avtomobil kartı ilə yanacaq", CARD_RENEW: "Kart yeniləndi",
   SALES_INVOICE: "Satış qaiməsi", SALES_INVOICE_CANCEL: "Satış qaiməsi ləğv edildi",
   DELETE: "Silindi", FIN_CORRECT: "Xəzinə: rəhbər düzəlişi", PURCHASE_CORRECT: "Qaimə düzəlişi", RESTORE: "Arxivdən bərpa", DATA_WIPE: "Məlumat silindi",
@@ -27,6 +29,7 @@ export const ENTITIES = {
   fin_transaction: "Xəzinə əməliyyatı", fin_account: "Pul hesabı", fin_category: "Xəzinə kateqoriyası",
   vehicle: "Avtomobil", coupon_batch: "Talon dəsti", coupon: "Talon", sales_invoice: "Satış qaiməsi",
   payroll: "Maaş", system: "Sistem", expense_category: "Xərc kateqoriyası",
+  shift_roster: "Növbə qrafiki", customer_sale: "Topdan satış",
 };
 
 export const PAY_KIND = { CARD: "Kart (POS)", COUPON: "Talon", CREDIT: "Nisyə" };

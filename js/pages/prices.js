@@ -1,4 +1,4 @@
-// QİYMƏTLƏR — tarixçə və qiymət dəyişmə proseduru.
+// QİYMƏTLƏR — tarixçə və qiymət dəyişmə proseduru..
 // Açıq növbədə: əvvəlcə Sayğaclar → «Növbəni dayandır» (satış köhnə qiymətlə bağlanır) → burada qiyməti dəyiş → «Davam et».
 import { rpc } from "../api.js";
 import { esc, notice, toast, busy, $, icon } from "../ui.js";

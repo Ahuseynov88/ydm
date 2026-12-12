@@ -1,4 +1,4 @@
-// NÖVBƏ HESABLAŞMASI — işçi açarları üzrə satış, kart/talon/nisyə, xərclər, təhvil, kəsir/artıq.
+// NÖVBƏ HESABLAŞMASI — işçi açarları üzrə satış, kart/talon/nisyə, xərclər, təhvil, kəsir/artıq..
 //   Satış (işçi)   = Σ açar litri × dövrün qiyməti
 //   Təhvil verməli = Satış − kart − talon − nisyə − təsdiqlənmiş xərclər
 //   Fərq           = Faktiki təhvil − Təhvil verməli  (+ artıq, − kəsir)

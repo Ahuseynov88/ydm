@@ -107,7 +107,7 @@ function runningView(root, ctx, b) {
     <p class="small muted" style="margin:0 0 8px">Bağlanış göstəriciləri növbəti növbənin açılışı olur — bir dəfə yazmaq kifayətdir.</p>
     <div id="grid">${readingGridHtml(nozzles, values, {
       newLabel: "Son göstərici", manual: b.manual_enabled,
-      extra: b.can_correct ? (n) => `<button class="link" data-fix="${n.id}">Açılışı düzəlt</button>` : null,
+      extra: b.can_correct ? (n) => `<button class="link muted" data-fix="${n.id}" title="Açılış göstəricisini düzəlt" aria-label="Açılış göstəricisini düzəlt">✎</button>` : null,
     })}</div>
     <div class="card pad action-bar" style="margin-top:16px">
       <div id="msg"></div>

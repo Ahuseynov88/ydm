@@ -1,4 +1,4 @@
-// Supabase ilə əlaqə. Proqram bazaya yalnız SQL funksiyaları (api_*) vasitəsilə müraciət edir.
+// Supabase ilə əlaqə. Proqram bazaya yalnız SQL funksiyaları (api_*) vasitəsilə müraciət edir..
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "./config.js";
 
 const TOKEN_KEY = "ydm_token";

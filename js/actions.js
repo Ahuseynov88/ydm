@@ -1,4 +1,4 @@
-// Ümumi əməliyyatlar: istifadə olunmamış qeydi silmək (rəhbər / Super Admin).
+// Ümumi əməliyyatlar: istifadə olunmamış qeydi silmək (rəhbər / Super Admin)..
 import { rpc } from "./api.js";
 import { toast } from "./ui.js";
 import { ctx } from "./app.js";

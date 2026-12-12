@@ -1,4 +1,4 @@
-// NÖVBƏ QRAFİKİ — hansı gün (növbə) hansı işçilər işləyir.
+// NÖVBƏ QRAFİKİ — hansı gün (növbə) hansı işçilər işləyir..
 // Növbə açılanda / bağlanıb növbəti açılanda həmin günün işçiləri avtomatik seçilir.
 // Növbə ortasında fövqəladə əvəzləmə: Sayğaclar → «İşçini əvəz et».
 import { rpc } from "../api.js";

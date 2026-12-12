@@ -166,24 +166,39 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
 .tbl tr.warn-row td { background: var(--warn-bg); }
 .tbl .num, .tbl th.num { text-align: right; }
 
-/* ─── Sayğaclar: kalonka kartları ─── */
-.disp-grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); }
-.disp-card { overflow: hidden; display: flex; flex-direction: column; }
-.disp-art { display: grid; place-items: center; padding: 14px 12px 4px; background:
-  radial-gradient(70% 90% at 50% 0%, rgba(232,176,75,.16), transparent 70%), var(--card2); border-bottom: 1px solid var(--border); }
-.disp-art svg { width: 100%; max-width: 230px; height: 230px; display: block; filter: drop-shadow(0 8px 14px rgba(0,0,0,.25)); }
-.disp-name { display: flex; align-items: center; justify-content: center; gap: 8px; font-family: var(--font-display); font-weight: 600; font-size: 16px; padding: 10px 12px 2px; }
-.disp-nozzles { display: grid; gap: 10px; padding: 10px 12px 14px; }
-.nz { border: 1px solid var(--border); border-left: 5px solid var(--c); border-radius: 12px; padding: 10px 12px; background: var(--card); }
-.nz.bad { box-shadow: 0 0 0 2px var(--err); }
-.nz-head { display: flex; align-items: center; gap: 10px; margin-bottom: 4px; }
-.nz-num { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; font-size: 13px; color: #fff; background: var(--c); flex: none; box-shadow: 0 0 0 2px var(--card), 0 0 0 3px var(--c); }
-.nz .input.big { font-size: 22px; font-weight: 700; padding: 12px 14px; letter-spacing: .02em; }
-.nz-diff { font-size: 13px; }
-.nz-man { margin-top: 6px; }
-.nz-man summary { font-size: 12px; color: var(--muted); }
-.nz-man .input { margin-top: 6px; }
-.nz-foot { font-size: 12px; padding-top: 4px; }
+/* ─── Sayğaclar: kalonka kartları (yığcam) ─── */
+.disp-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(480px, 1fr)); }
+.disp-card { display: grid; grid-template-columns: 156px minmax(0, 1fr); align-items: start; overflow: hidden; }
+.disp-art { padding: 10px 6px 8px 10px; }
+.disp-art svg { width: 140px; height: auto; display: block; }
+.disp-rows { overflow: hidden; padding: 8px 10px 10px 4px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.nz-hd, .nz { display: grid; grid-template-columns: 22px minmax(70px, 1fr) minmax(80px, 1fr) max-content max-content; gap: 8px; align-items: center; }
+.disp-card.ro .nz-hd, .nz.ro { grid-template-columns: 22px 1fr auto; }
+.nz.man, .disp-card .nz-hd:has(span:nth-child(5):last-child) { grid-template-columns: 22px minmax(66px, 1fr) minmax(76px, 1fr) minmax(76px, 1fr) max-content max-content; }
+.nz-hd { font-size: 10px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--faint); padding: 0 0 2px; border-bottom: 1px solid var(--border2); }
+.nz { font-size: 12px; padding: 3px 0; border-bottom: 1px dashed var(--border2); }
+.nz:last-child { border-bottom: 0; }
+.nz.bad .nz-in { border-color: var(--err); box-shadow: 0 0 0 2px var(--err-bg); }
+.nz-num { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; font-size: 11px; color: #fff; background: var(--c); }
+.nz-prev { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.nz-in { font-size: 12px; padding: 5px 8px; border-radius: 8px; min-width: 0; }
+.nz-diff { font-size: 11.5px; text-align: right; white-space: nowrap; color: var(--text); line-height: 1.25; min-width: 72px; }
+.nz-diff b { display: block; font-weight: 700; } .nz-diff small { display: block; color: var(--muted); font-size: 11px; }
+.nz-diff.neg { color: var(--err); }
+.nz-x .link { font-size: 13px; padding: 2px 4px; }
+.nz-foot { grid-column: 2 / -1; font-size: 11px; }
+.nz-foot:empty { display: none; }
+@media (max-width: 520px) {
+  .disp-grid { grid-template-columns: 1fr; }
+  .disp-card { grid-template-columns: 1fr; }
+  .disp-art { display: flex; justify-content: center; padding-bottom: 0; }
+  .disp-art svg { width: 150px; }
+  .disp-rows { padding: 6px 10px 10px; }
+  .nz-hd, .nz { grid-template-columns: 20px minmax(0, 1fr) minmax(0, 1fr) max-content max-content; gap: 6px; }
+  .nz-prev { font-size: 11px; }
+  .nz-diff { min-width: 0; }
+  .nz.man, .disp-card .nz-hd:has(span:nth-child(5):last-child) { grid-template-columns: 20px minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) max-content max-content; }
+}
 .kv { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--muted); margin: 4px 0; }
 .kv.neg { color: var(--err); font-weight: 700; }
 .disp-title { display: flex; align-items: center; gap: 8px; font-weight: 700; color: var(--muted); margin: 20px 0 8px; }
@@ -274,4 +289,3 @@ pre.json { max-width: 560px; overflow-x: auto; background: var(--bg); padding: 8
 .tank-gauge > div { position: absolute; left: 0; right: 0; bottom: 0; opacity: .85; transition: height .3s; }
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
-.nz .input.big::placeholder { font-size: 15px; font-weight: 500; letter-spacing: 0; }

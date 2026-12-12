@@ -1,4 +1,4 @@
-// TƏNZİMLƏMƏLƏR — vergi dərəcələri və iş qaydaları. Dəyişiklik indidən qüvvəyə minir.
+// TƏNZİMLƏMƏLƏR — vergi dərəcələri və iş qaydaları. Dəyişiklik indidən qüvvəyə minir..
 import { rpc } from "../api.js";
 import { esc, notice, toast, busy } from "../ui.js";
 import { fmtDateTime } from "../format.js";

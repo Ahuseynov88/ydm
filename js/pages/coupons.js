@@ -1,4 +1,4 @@
-// QR TALONLAR — müştəriyə talon dəsti vermək, çap etmək, itmiş talonu ləğv etmək.
+// QR TALONLAR — müştəriyə talon dəsti vermək, çap etmək, itmiş talonu ləğv etmək..
 // Yeni qayda: talon verilərkən müştəri borclanmır. Hər talon istifadə olunanda (o anın qiyməti ilə) müştəri borclanır.
 // Qeydiyyat: hansı müştəriyə hansı talonlar verilib, istifadə olunub, ləğv edilib, qalır.
 import { rpc } from "../api.js";

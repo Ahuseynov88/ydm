@@ -1,4 +1,4 @@
-// NÖVBƏLƏR — siyahı və hər növbənin satış dövrləri üzrə təfərrüatı..
+// NÖVBƏLƏR — siyahı və hər növbənin satış dövrləri üzrə təfərrüatı...
 import { rpc } from "../api.js";
 import { esc, emptyBox, openModal, notice, toast, busy, $, formData, icon } from "../ui.js";
 import { fmtNum, fmtMoney, fmtPrice, fmtDateTime, add } from "../format.js";

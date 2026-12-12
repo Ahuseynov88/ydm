@@ -1,4 +1,4 @@
-// Arxiv: bütün məlumat bir JSON faylı kimi kompüterə yazılır.
+// Arxiv: bütün məlumat bir JSON faylı kimi kompüterə yazılır..
 // Avtomatik arxiv: seçilmiş saatda (proqram bu kompüterdə açıqdırsa) və ya buraxılıbsa — proqram açılan kimi.
 import { rpc } from "./api.js";
 import { toast } from "./ui.js";

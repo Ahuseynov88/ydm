@@ -1,4 +1,4 @@
-// TOPDAN SATIŞ — çəndən birbaşa (kalonkadan keçmədən) müştəriyə satış.
+// TOPDAN SATIŞ — çəndən birbaşa (kalonkadan keçmədən) müştəriyə satış..
 // Çən qalığı azalır, müştəri borclanır, satış qaiməsinə düşür (dərhal və ya ay sonu).
 import { rpc } from "../api.js";
 import { esc, notice, emptyBox, openModal, toast, busy, icon, $, formData } from "../ui.js";

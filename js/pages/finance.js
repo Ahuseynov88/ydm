@@ -2,7 +2,7 @@
 // təsdiq; hesabat. Pul çıxışı (xərc, təchizatçıya ödəniş) təsdiqə qədər qalıqdan çıxılmır.
 import { rpc } from "../api.js";
 import { esc, notice, emptyBox, openModal, toast, busy, icon, $, formData, loadScript } from "../ui.js";
-import { fmtNum, fmtMoney, fmtDateTime, isNeg, isZero, mul, subtract, add } from "../format.js";
+import { fmtNum, fmtMoney, fmtDateTime, isNeg, isZero, mul, subtract, add, cleanNum } from "../format.js";
 import { canDelete, askDelete } from "../actions.js";
 
 // Rəhbər düzəlişi rejimi: dialoq köhnə əməliyyatın məlumatı ilə açılır, yadda saxlayanda köhnəsi ləğv olunur, yenisi yazılır
@@ -106,8 +106,8 @@ function pendingView(body, d, ctx, done) {
     <div class="card pad">
       <div class="row"><span class="bold" style="flex:1">${esc(TX[p.kind])}${p.supplier ? " · " + esc(p.supplier) : ""}${p.category && p.kind === "EXPENSE" ? " · " + esc(p.category) : ""}</span>
         <span class="mono bold" style="font-size:18px">${fmtMoney(p.amount)}</span></div>
-      <div class="small muted">${esc(p.description ?? "")}${p.document_no ? " · sənəd " + esc(p.document_no) : ""}</div>
-      ${p.parts.map((x) => `<div class="kv"><span>${esc(x.account)}${x.part === "VAT" ? " (ƏDV)" : x.part === "NET_AND_ROAD_TAX" ? " (əsas + yol vergisi)" : ""}</span><span class="mono">${fmtMoney(x.amount)}</span></div>`).join("")}
+      <div class="small muted">${esc((p.description ?? "").replace(/ \((əsas \+ yol vergisi|əsas|ƏDV|nağd)\)$/, ""))}${p.document_no ? " · sənəd " + esc(p.document_no) : ""}</div>
+      ${p.parts.map((x) => `<div class="kv"><span>${esc(x.account)}${x.part === "VAT" ? " (ƏDV)" : x.part === "NET_AND_ROAD_TAX" ? (p.kind === "SUPPLIER_PAYMENT" ? " (əsas)" : " (əsas + yol vergisi)") : ""}</span><span class="mono">${fmtMoney(x.amount)}</span></div>`).join("")}
       <div class="small faint">Yazıb: ${esc(p.created_by ?? "")} · ${fmtDateTime(p.created_at)} · əməliyyat tarixi ${fmtDateTime(p.at)}</div>
       ${d.can_approve ? `<div class="row" style="margin-top:10px"><button class="btn success sm" data-ok="${p.group_id}">Təsdiqlə</button>
         <button class="btn ghost sm" data-no="${p.group_id}">Rədd et</button></div>` : `<div class="small muted" style="margin-top:8px">Rəhbər və ya baş mühasib təsdiqləməlidir</div>`}
@@ -161,8 +161,12 @@ async function listView(body, d, ctx, done, root) {
     rpc("api_fin_cancel", { p_group: b.dataset.cancel, p_reason: reason }).then(() => done("Ləğv edildi"), (e) => toast(e.message, "error"));
   });
 }
-const splitLine = (s) => `<div class="faint">${fmtNum(s.liters, 3)} L × ${fmtNum(s.road_tax_rate, 2)} = yol vergisi ${fmtNum(s.road_tax, 2)} · əsas ${fmtNum(s.net, 2)} · ƏDV ${fmtNum(s.vat, 2)}${
-  s.vat_from_bank && !isZero(s.vat_from_bank) ? ` (bankdan ${fmtNum(s.vat_from_bank, 2)}${s.vat_from_deposit && !isZero(s.vat_from_deposit) ? `, depozitdən ${fmtNum(s.vat_from_deposit, 2)}` : ""})` : ""}</div>`;
+const splitLine = (s) => {
+  const vatFrom = s.vat_from_bank && !isZero(s.vat_from_bank) ? ` (${s.method === "CASH" ? "kassadan" : "bankdan"} ${fmtNum(s.vat_from_bank, 2)}${s.vat_from_deposit && !isZero(s.vat_from_deposit) ? `, depozitdən ${fmtNum(s.vat_from_deposit, 2)}` : ""})` : "";
+  if (s.purpose) return `<div class="faint">${PURPOSE.find((p) => p[0] === s.purpose)?.[1] ?? ""} · əsas ${fmtNum(s.net, 2)} · ƏDV ${fmtNum(s.vat, 2)}${vatFrom}</div>`;
+  if (!s.liters) return "";
+  return `<div class="faint">${fmtNum(s.liters, 3)} L × ${fmtNum(s.road_tax_rate, 2)} = yol vergisi ${fmtNum(s.road_tax, 2)} · əsas ${fmtNum(s.net, 2)} · ƏDV ${fmtNum(s.vat, 2)}${vatFrom}</div>`;
+};
 
 // ── Hesabat ──
 async function reportView(body, d, ctx, root) {
@@ -187,8 +191,9 @@ async function reportView(body, d, ctx, root) {
         <tfoot><tr><td>Cəmi</td><td class="num mono">${fmtMoney(sum(outs))}</td></tr></tfoot></table></div>
     </div>
     <div class="half" style="margin-top:16px">
-      <div class="card"><h2 style="padding:16px 16px 0">Təchizatçılara borc</h2><table class="tbl"><tbody>${r.suppliers.map((x) => `<tr><td>${esc(x.name)}</td>
-        <td class="num mono bold" style="color:${isNeg(x.debt) ? "var(--ok)" : "var(--err)"}">${fmtMoney(x.debt)}${isNeg(x.debt) ? " (avans)" : ""}</td></tr>`).join("") || `<tr><td class="muted">Borc yoxdur</td></tr>`}</tbody></table></div>
+      <div class="card"><h2 style="padding:16px 16px 0">Təchizatçılarla hesablaşma</h2><table class="tbl"><thead><tr><th></th><th class="num">Əsas</th><th class="num">ƏDV</th></tr></thead>
+        <tbody>${r.suppliers.map((x) => `<tr><td>${esc(x.name)}</td>
+        <td class="num mono bold" style="color:${debtColor(x.main)}">${debtTxt(x.main)}</td><td class="num mono bold" style="color:${debtColor(x.vat)}">${debtTxt(x.vat)}</td></tr>`).join("") || `<tr><td class="muted" colspan="3">Borc yoxdur</td></tr>`}</tbody></table></div>
       <div class="card"><h2 style="padding:16px 16px 0">Müştərilərin balansı</h2><table class="tbl"><tbody>${r.customers.map((x) => `<tr><td>${esc(x.name)}</td>
         <td class="num mono bold" style="color:${isNeg(x.balance) ? "var(--err)" : "var(--ok)"}">${fmtMoney(x.balance)} ${isNeg(x.balance) ? "borc" : "avans"}</td></tr>`).join("") || `<tr><td class="muted">—</td></tr>`}</tbody></table></div>
     </div>
@@ -198,7 +203,7 @@ async function reportView(body, d, ctx, root) {
     await loadScript("js/vendor/xlsx.mini.min.js"); const X = window.XLSX; const wb = X.utils.book_new();
     X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet([["Hesab", "Əvvələ", "Daxil olub", "Çıxıb", "Sona"], ...r.accounts.map((a) => [a.name, +a.opening, +a.inflow, +a.outflow, +a.closing])]), "Hesablar");
     X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet([["İstiqamət", "Kateqoriya", "Məbləğ"], ...r.by_category.map((c) => [c.direction === "IN" ? "Daxilolma" : "Çıxış", c.category, +c.amount])]), "Kateqoriyalar");
-    X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet([["Təchizatçı", "Borc"], ...r.suppliers.map((s) => [s.name, +s.debt])]), "Təchizatçılar");
+    X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet([["Təchizatçı", "Əsas (+ borc / − alacaq)", "ƏDV (+ borc / − alacaq)", "Cəmi"], ...r.suppliers.map((s) => [s.name, +s.main, +s.vat, +s.debt])]), "Təchizatçılar");
     X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet([["Müştəri", "Balans (+avans / −borc)"], ...r.customers.map((c) => [c.name, +c.balance])]), "Müştərilər");
     X.writeFile(wb, `Xezine-${ctx.station.name}-${filter.from.slice(0, 10)}-${filter.to.slice(0, 10)}.xlsx`);
   };
@@ -234,10 +239,10 @@ function form(title, html, submit, opts = {}) {
       const f = $("#f", body); opts.onMount?.(body, close);
       if (corr) {
         CORR.body = body;
-        for (const k of ["method", "supplier_id", "invoice_id", "customer_id", "category_id", "account_id", "cash_account_id", "to_account_id", "employee_id", "amount", "price", "vat_source", "at", "description", "document_no"]) {
+        for (const k of ["method", "supplier_id", "purpose", "invoice_id", "customer_id", "category_id", "account_id", "cash_account_id", "to_account_id", "employee_id", "amount", "net_amount", "vat_amount", "price", "vat_source", "at", "description", "document_no"]) {
           const el = f.elements[k], v = CORR.pre[k];
           if (!el || v === null || v === undefined || v === "") continue;
-          el.value = k === "price" || k === "amount" ? String(v).replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, "") : v;
+          el.value = ["price", "amount", "net_amount", "vat_amount"].includes(k) ? String(v).replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, "") : v;
           el.dispatchEvent(new Event("change")); el.dispatchEvent(new Event("input"));
         }
       }
@@ -257,8 +262,8 @@ const vatAvail = (d) => {
 };
 const minDec = (a, b) => (isNeg(subtract(a, b, 2)) ? a : b);
 
-// Köçürmə bölgüsünün canlı önbaxışı (hesab bazada aparılır). opts.supplier — təchizatçı ödənişi: ƏDV mənbəyi seçilir
-function splitPreview(body, opts = {}) {
+// Müştəri köçürməsi bölgüsünün canlı önbaxışı (hesab bazada aparılır)
+function splitPreview(body) {
   let timer;
   const run = () => {
     clearTimeout(timer);
@@ -269,35 +274,24 @@ function splitPreview(body, opts = {}) {
       if (!v.amount || !v.price) { box.innerHTML = ""; return; }
       try {
         const s = await rpc("api_split_preview", { p_amount: v.amount, p_price: v.price });
-        let vatLines;
-        if (opts.supplier) {
-          const avail = vatAvail(opts.d), src = v.vat_source || "AUTO";
-          const dep = src === "BANK" ? "0" : src === "DEPOSIT" ? s.to_vat_deposit : minDec(s.to_vat_deposit, avail);
-          const bank = subtract(s.to_vat_deposit, dep, 2);
-          const short = src === "DEPOSIT" && isNeg(subtract(avail, s.to_vat_deposit, 2));
-          vatLines = `
-            <div class="kv bold" style="color:var(--text)"><span>→ Bank hesabından: əsas + yol vergisi</span><span class="mono">${fmtMoney(s.to_bank)}</span></div>
-            ${!isZero(bank) ? `<div class="kv bold" style="color:var(--text)"><span>→ Bank hesabından: ƏDV</span><span class="mono">${fmtMoney(bank)}</span></div>` : ""}
-            ${!isZero(dep) ? `<div class="kv bold" style="color:var(--text)"><span>→ ƏDV depozit hesabından: ƏDV</span><span class="mono">${fmtMoney(dep)}</span></div>` : ""}
-            <div class="kv"><span>Bank hesabından cəmi</span><span class="mono">${fmtMoney(add([s.to_bank, bank]))}</span></div>
-            ${short ? notice("error", `ƏDV depozitdə kifayət qədər pul yoxdur (istifadə oluna bilən: ${fmtMoney(avail)}). «Bank hesabından» və ya «Avtomatik» seçin.`) : ""}`;
-        } else {
-          vatLines = `
-            <div class="kv bold" style="color:var(--text)"><span>→ Bank hesabı (əsas + yol vergisi)</span><span class="mono">${fmtMoney(s.to_bank)}</span></div>
-            <div class="kv bold" style="color:var(--text)"><span>→ ƏDV depozit hesabı</span><span class="mono">${fmtMoney(s.to_vat_deposit)}</span></div>`;
-        }
         box.innerHTML = `<div class="card pad" style="background:var(--bg)">
           <div class="kv"><span>Litr = ${fmtNum(s.amount, 2)} / ${fmtNum(s.price, 2)}</span><span class="mono">${fmtNum(s.liters, 3)} L</span></div>
           <div class="kv"><span>Yol vergisi = litr × ${fmtNum(s.road_tax_rate, 2)}</span><span class="mono">${fmtMoney(s.road_tax)}</span></div>
           <div class="kv"><span>Əsas məbləğ = (${fmtNum(s.after_road_tax, 2)}) / ${fmtNum(1 + Number(s.vat_rate), 2)}</span><span class="mono">${fmtMoney(s.net)}</span></div>
           <div class="kv"><span>ƏDV</span><span class="mono">${fmtMoney(s.vat)}</span></div>
-          ${vatLines}</div>`;
+          <div class="kv bold" style="color:var(--text)"><span>→ Bank hesabı (əsas + yol vergisi)</span><span class="mono">${fmtMoney(s.to_bank)}</span></div>
+          <div class="kv bold" style="color:var(--text)"><span>→ ƏDV depozit hesabı</span><span class="mono">${fmtMoney(s.to_vat_deposit)}</span></div></div>`;
       } catch (e) { box.innerHTML = notice("error", e.message); }
     }, 350);
   };
   body.querySelectorAll("input,select").forEach((el) => { el.addEventListener("input", run); el.addEventListener("change", run); });
   run();
 }
+// Təchizatçı borcu: müsbət — borc, mənfi — alacaq (avans)
+const debtTxt = (v) => (isNeg(v) ? `alacaq ${fmtMoney(subtract("0", v, 2))}` : isZero(v ?? "0") ? "0,00 ₼" : `borc ${fmtMoney(v)}`);
+const debtColor = (v) => (isNeg(v) ? "var(--ok)" : isZero(v ?? "0") ? "var(--text)" : "var(--err)");
+const PURPOSE = [["ADVANCE", "Avans ödənişi"], ["INVOICE", "Qaimə ödənişi"], ["OTHER", "Digər"]];
+const num0 = (v) => cleanNum(v) ?? "0";
 const toggleMethod = (body) => {
   const sync = () => { const m = $("[name=method]", body).value; body.querySelectorAll("[data-m]").forEach((el) => el.classList.toggle("hidden", el.dataset.m !== m)); };
   $("[name=method]", body).addEventListener("change", sync); sync();
@@ -329,36 +323,86 @@ const DIALOGS = {
     }, { onMount: (b) => { toggleMethod(b); splitPreview(b); } }),
   supplier: (d, ctx, done) => form("Təchizatçıya ödəniş", `
     ${notice("info", "Ödəniş rəhbər və ya baş mühasib təsdiqləyəndən sonra hesabdan çıxılır və borc azalır.")}
-    ${field("Təchizatçı", `<select class="input" name="supplier_id" id="sup" required><option value="">— seçin —</option>${d.suppliers.map((s) => `<option value="${s.id}">${esc(s.name)} (borc ${fmtMoney(s.debt)})</option>`).join("")}</select>`)}
-    ${field("Qaimə (istəyə görə)", `<select class="input" name="invoice_id" id="invsel"><option value="">—</option></select>`)}
-    ${field("Üsul", `<select class="input" name="method"><option value="BANK">Bank köçürməsi (bölgü ilə)</option><option value="CASH">Nağd</option></select>`)}
+    ${field("Təchizatçı", `<select class="input" name="supplier_id" id="sup" required><option value="">— seçin —</option>${d.suppliers.map((s) =>
+      `<option value="${s.id}">${esc(s.name)} — əsas: ${debtTxt(s.debt_main)} · ƏDV: ${debtTxt(s.debt_vat)}</option>`).join("")}</select>`)}
+    <div id="supinfo"></div>
+    ${field("Ödənişin təyinatı", `<input type="hidden" name="purpose" id="purp" value="INVOICE">
+      <div class="row" style="gap:6px;flex-wrap:nowrap">${PURPOSE.map(([k, l]) => `<button type="button" class="btn ghost sm" data-purp="${k}" style="flex:1">${l}</button>`).join("")}</div>`)}
+    <div id="pinv">${field("Qaimə", `<select class="input" name="invoice_id" id="invsel"><option value="">— əvvəlcə təchizatçını seçin —</option></select>`)}</div>
+    <div id="pdesc">${field("Təsvir (nə üçün ödənilir)", `<input class="input" name="description" placeholder="Məs.: daşınma xərci">`)}</div>
+    ${field("Üsul", `<select class="input" name="method" id="meth"><option value="BANK">Bank köçürməsi</option><option value="CASH">Nağd</option></select>`)}
     <div data-m="BANK">${field("Bank hesabı", `<select class="input" name="account_id">${accOpts(d, ["BANK"])}</select>`)}</div>
     <div data-m="CASH">${field("Kassa", `<select class="input" name="cash_account_id">${accOpts(d, ["CASH"])}</select>`)}</div>
-    ${field("Məbləğ (₼)", `<input class="input num mono" name="amount" id="amt" inputmode="decimal" required>`)}
-    <div data-m="BANK">${field("Litr qiyməti", `<input class="input num mono" name="price" id="price" inputmode="decimal" list="prices2">
-      <datalist id="prices2">${d.fuel_prices.map((p) => `<option value="${p.price.replace(/0+$/, "").replace(/\.$/, "")}">${esc(p.fuel_name)} (pərakəndə)</option>`).join("")}</datalist>`, "Qaimə seçilibsə qaimədəki qiymət (ƏDV-li) avtomatik yazılır")}
-      ${field("ƏDV hansı hesabdan ödənilir", `<select class="input" name="vat_source">
-        <option value="AUTO">Avtomatik — depozitdə olan qədər depozitdən, çatmayanı bankdan</option>
-        <option value="DEPOSIT">ƏDV depozit hesabından</option>
-        <option value="BANK">Bank hesabından (birbaşa)</option></select>`, `ƏDV depozitdə istifadə oluna bilən: ${fmtMoney(vatAvail(d))}`)}</div>
+    <div class="form-grid">
+      ${field("Əsas məbləğ (₼)", `<input class="input num mono" name="net_amount" id="net" inputmode="decimal" placeholder="0,00">`, "Əsas + yol vergisi")}
+      ${field("ƏDV məbləği (₼)", `<input class="input num mono" name="vat_amount" id="vat" inputmode="decimal" placeholder="0,00">`)}
+    </div>
+    <div class="kv bold" id="ptot" style="color:var(--text);margin-bottom:12px"></div>
+    ${field("ƏDV hansı hesabdan ödənilir", `<select class="input" name="vat_source" id="vsrc">
+      <option value="AUTO">Avtomatik — depozitdə olan qədər depozitdən, çatmayanı bankdan</option>
+      <option value="DEPOSIT">ƏDV depozit hesabından</option>
+      <option value="MAIN">Bank hesabından (birbaşa)</option></select>`, `ƏDV depozitdə istifadə oluna bilən: ${fmtMoney(vatAvail(d))}`)}
     <div id="split"></div>
     ${dateField()}${field("Sənəd nömrəsi", `<input class="input" name="document_no">`)}`,
     async (v, close) => {
       const data = { ...v, at: toIso(v.at), account_id: v.method === "CASH" ? v.cash_account_id : v.account_id };
+      delete data.cash_account_id;
+      if (data.purpose !== "INVOICE") delete data.invoice_id;
+      if (data.purpose !== "OTHER") delete data.description;
       await send("api_supplier_payment", { p_station: ctx.station.id, p_data: data });
       close(); done("Ödəniş yazıldı — təsdiq gözləyir");
     }, {
       onMount: (b) => {
         toggleMethod(b);
-        $("#sup", b).onchange = (e) => {
-          const list = d.open_invoices.filter((i) => i.supplier_id === e.target.value);
-          $("#invsel", b).innerHTML = `<option value="">—</option>` + list.map((i) => `<option value="${i.id}">${esc(i.number)} · ${fmtDateTime(i.invoice_at)} · ${fmtMoney(i.total)}</option>`).join("");
+        const sup = () => d.suppliers.find((x) => x.id === $("#sup", b).value);
+        const setPurpose = () => {
+          const p = $("#purp", b).value;
+          b.querySelectorAll("[data-purp]").forEach((x) => x.classList.toggle("ghost", x.dataset.purp !== p));
+          $("#pinv", b).classList.toggle("hidden", p !== "INVOICE");
+          $("#pdesc", b).classList.toggle("hidden", p !== "OTHER");
+          $("#invsel", b).required = p === "INVOICE"; $("[name=description]", b).required = p === "OTHER";
+          upd();
         };
-        $("#invsel", b).onchange = (e) => {
-          const i = d.open_invoices.find((x) => x.id === e.target.value);
-          if (i) { $("#amt", b).value = i.total; if (i.price) $("#price", b).value = i.price.replace(/0+$/, "").replace(/\.$/, ""); $("#amt", b).dispatchEvent(new Event("input")); }
+        const fillInvoices = () => {
+          const list = d.open_invoices.filter((i) => i.supplier_id === $("#sup", b).value);
+          $("#invsel", b).innerHTML = `<option value="">${list.length ? "— seçin —" : "Ödənilməmiş qaimə yoxdur"}</option>` + list.map((i) =>
+            `<option value="${i.id}">${esc(i.number)} · ${fmtDateTime(i.invoice_at)} · qalıq: əsas ${fmtNum(i.due_main, 2)} / ƏDV ${fmtNum(i.due_vat, 2)}</option>`).join("");
         };
-        splitPreview(b, { supplier: true, d });
+        const upd = () => {
+          const s = sup(), m = $("#meth", b).value, net = num0($("#net", b).value), vat = num0($("#vat", b).value);
+          const mainName = m === "BANK" ? "Bank hesabından" : "Kassadan";
+          const mo = $("#vsrc option[value=MAIN]", b); mo.textContent = m === "BANK" ? "Bank hesabından (birbaşa)" : "Kassadan (birbaşa)";
+          $("#vsrc option[value=AUTO]", b).textContent = `Avtomatik — depozitdə olan qədər depozitdən, çatmayanı ${m === "BANK" ? "bankdan" : "kassadan"}`;
+          $("#supinfo", b).innerHTML = s ? `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:-4px 0 12px">
+            <div class="card" style="background:var(--bg);padding:8px 12px"><div class="stat-label">Əsas (əsas + yol vergisi)</div>
+              <div class="mono bold" style="font-size:15px;color:${debtColor(s.debt_main)}">${debtTxt(s.debt_main)}</div></div>
+            <div class="card" style="background:var(--bg);padding:8px 12px"><div class="stat-label">ƏDV</div>
+              <div class="mono bold" style="font-size:15px;color:${debtColor(s.debt_vat)}">${debtTxt(s.debt_vat)}</div></div></div>
+            ${!isZero(s.pending_main) || !isZero(s.pending_vat) ? `<div class="small muted" style="margin:-6px 0 12px">Təsdiq gözləyən ödəniş: əsas ${fmtMoney(s.pending_main)} · ƏDV ${fmtMoney(s.pending_vat)}</div>` : ""}` : "";
+          const tot = add([net, vat]);
+          $("#ptot", b).innerHTML = isZero(tot) ? "" : `<span>Cəmi ödəniş</span><span class="mono">${fmtMoney(tot)}</span>`;
+          const avail = vatAvail(d), src = $("#vsrc", b).value;
+          const dep = src === "MAIN" ? "0" : src === "DEPOSIT" ? vat : minDec(vat, avail);
+          const fromMain = subtract(vat, dep, 2);
+          const short = src === "DEPOSIT" && isNeg(subtract(avail, vat, 2));
+          const after = s ? [subtract(subtract(s.debt_main, s.pending_main, 2), net, 2), subtract(subtract(s.debt_vat, s.pending_vat, 2), vat, 2)] : null;
+          $("#split", b).innerHTML = isZero(tot) ? "" : `<div class="card pad" style="background:var(--bg);margin-bottom:12px">
+            ${!isZero(net) ? `<div class="kv bold" style="color:var(--text)"><span>→ ${mainName}: əsas</span><span class="mono">${fmtMoney(net)}</span></div>` : ""}
+            ${!isZero(dep) ? `<div class="kv bold" style="color:var(--text)"><span>→ ƏDV depozit hesabından: ƏDV</span><span class="mono">${fmtMoney(dep)}</span></div>` : ""}
+            ${!isZero(fromMain) ? `<div class="kv bold" style="color:var(--text)"><span>→ ${mainName}: ƏDV</span><span class="mono">${fmtMoney(fromMain)}</span></div>` : ""}
+            ${after ? `<div class="kv" style="border-top:1px solid var(--border);margin-top:6px;padding-top:6px"><span>Ödənişdən sonra${!isZero(s.pending_main) || !isZero(s.pending_vat) ? " (gözləyənlərlə)" : ""}</span>
+              <span class="mono">əsas: ${debtTxt(after[0])} · ƏDV: ${debtTxt(after[1])}</span></div>` : ""}
+            ${short ? notice("error", `ƏDV depozitdə kifayət qədər pul yoxdur (istifadə oluna bilən: ${fmtMoney(avail)}). «${mainName}» və ya «Avtomatik» seçin.`) : ""}</div>`;
+        };
+        $("#sup", b).addEventListener("change", () => { fillInvoices(); upd(); });
+        $("#purp", b).addEventListener("change", setPurpose);
+        b.querySelectorAll("[data-purp]").forEach((x) => x.onclick = () => { $("#purp", b).value = x.dataset.purp; setPurpose(); });
+        $("#invsel", b).addEventListener("change", (e) => {
+          const i = d.open_invoices.find((x) => x.id === e.target.value); if (!i) return;
+          $("#net", b).value = isNeg(i.due_main) ? "0" : i.due_main; $("#vat", b).value = isNeg(i.due_vat) ? "0" : i.due_vat; upd();
+        });
+        b.querySelectorAll("#net,#vat,#vsrc,#meth").forEach((el) => { el.addEventListener("input", upd); el.addEventListener("change", upd); });
+        setPurpose();
       },
     }),
   pos: (d, ctx, done) => {

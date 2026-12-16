@@ -1,4 +1,4 @@
-// MÜŞTƏRİLƏR — korporativ müştərilər, avans / nisyə, avtomobillər (QR kart), talonlar, satış qaimələri, üzləşmə aktı..
+// MÜŞTƏRİLƏR — korporativ müştərilər, avans / nisyə, avtomobillər (QR kart), talonlar, satış qaimələri, üzləşmə aktı.
 // Müştəri yanacağı götürdüyü anda borclanır: avtomobil kartı, QR talonun istifadəsi, əl ilə nisyə, çəndən topdan satış.
 import { rpc } from "../api.js";
 import { esc, notice, emptyBox, openModal, toast, busy, icon, $, formData, loadScript } from "../ui.js";
@@ -32,7 +32,8 @@ async function list(root, ctx) {
     const rows = d.rows.filter((c) => !q || (c.name + " " + (c.voen ?? "")).toLowerCase().includes(q));
     $("#tb", root).innerHTML = rows.map((c) => `<tr class="click" data-id="${c.id}" style="${c.active ? "" : "opacity:.55"}">
       <td><div class="bold">${esc(c.name)}</div><div class="small muted">${esc(c.voen ?? "")}${c.contract_no ? " · müq. " + esc(c.contract_no) : ""}</div></td>
-      <td>${PAY_MODE[c.payment_mode]}${c.payment_mode === "CREDIT" ? `<div class="small muted">${c.credit_limit ? "limit " + fmtMoney(c.credit_limit) : "limitsiz"}</div>` : ""}</td>
+      <td>${PAY_MODE[c.payment_mode]}${c.payment_mode === "CREDIT" ? `<div class="small muted">${c.credit_limit ? "limit " + fmtMoney(c.credit_limit) : "limitsiz"}</div>` : ""}
+        <div>${c.is_coupon !== false ? `<span class="badge off">talon</span> ` : ""}${c.is_credit !== false ? `<span class="badge off">nisyə</span>` : ""}</div></td>
       <td class="num">${balHtml(c.balance)}</td><td class="num">${c.vehicles}</td><td class="num">${c.coupons_active}</td>
       <td class="small">${c.last_at ? fmtDateTime(c.last_at) : "—"}</td></tr>`).join("") || `<tr><td colspan="6" class="muted" style="text-align:center">Tapılmadı</td></tr>`;
     root.querySelectorAll("[data-id]").forEach((tr) => tr.onclick = () => ctx.go("/musteriler/" + tr.dataset.id));
@@ -71,6 +72,9 @@ function customerForm(c, done) {
         <option value="PREPAID" ${c?.payment_mode === "PREPAID" ? "selected" : ""}>Avans — əvvəl ödəyir, balans bitəndə verilmir</option>
         <option value="CREDIT" ${c && c.payment_mode !== "PREPAID" ? "selected" : ""}>Nisyə — sonra ödəyir, borc limiti ilə</option></select></label>
       <label class="field" id="lim"><span class="label">Borc limiti (₼)</span><input class="input num mono" name="credit_limit" value="${esc(c?.credit_limit ?? "")}" inputmode="decimal" placeholder="boş — limitsiz"></label>
+      <div class="field"><span class="label">Növbədə hansı siyahılarda görünsün</span>
+        <label class="row" style="gap:8px;cursor:pointer"><input type="checkbox" name="is_coupon" ${c?.is_coupon === false ? "" : "checked"}> Talon müştərisi (Hesablaşma → Talon, QR talon dəsti)</label>
+        <label class="row" style="gap:8px;cursor:pointer"><input type="checkbox" name="is_credit" ${c?.is_credit === false ? "" : "checked"}> Nisyə müştərisi (Hesablaşma → Nisyə)</label></div>
     </div>
     <label class="field"><span class="label">Qeyd</span><input class="input" name="note" value="${esc(c?.note ?? "")}"></label>
     <div id="fmsg"></div><button class="btn block">Yadda saxla</button></form>`, {
@@ -80,7 +84,10 @@ function customerForm(c, done) {
       if (!c) f.payment_mode.value = "PREPAID";
       f.payment_mode.onchange = sync; sync();
       f.onsubmit = (e) => { e.preventDefault(); busy(f.querySelector(".btn.block"), async () => {
-        try { const id = await rpc("api_customer_upsert", { p_id: c?.id ?? null, p_data: formData(f) }); close(); toast("Yadda saxlanıldı"); done(id); }
+        try {
+          const id = await rpc("api_customer_upsert", { p_id: c?.id ?? null, p_data: { ...formData(f), is_coupon: f.is_coupon.checked, is_credit: f.is_credit.checked } });
+          close(); toast("Yadda saxlanıldı"); done(id);
+        }
         catch (err) { $("#fmsg", body).innerHTML = notice("error", err.message); }
       }); };
     },

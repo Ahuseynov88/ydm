@@ -1,9 +1,11 @@
 // TALON / KART OXUT — işçi telefonun kamerası ilə QR oxudur və ya kassir USB skaner / əl ilə nömrə yazır.
 // Oxudulan kod əvvəlcə yoxlanılır (heç nə yazılmır), işçi təsdiqləyəndən sonra satış növbəyə düşür.
+// Müştərinin limiti keçilirsə, rəhbər yerində təsdiqləyir (js/limit.js).
 import { rpc } from "../api.js";
 import { esc, notice, toast, busy, icon, $, loadScript } from "../ui.js";
 import { fmtNum, fmtMoney, fmtPrice, fmtDateTime, mul, subtract, isNeg } from "../format.js";
 import { PAY_SOURCE } from "../labels.js";
+import { withLimit } from "../limit.js";
 
 let stream = null, timer = null;
 function stopCamera() {
@@ -96,6 +98,7 @@ export async function render(root, ctx) {
         <div style="font-size:30px;font-weight:800;text-align:center;letter-spacing:1px" class="mono">${esc(d.plate)}</div>
         <div class="kv"><span>Müştəri</span><span class="bold">${esc(d.customer)}</span></div>
         <div class="kv"><span>${d.payment_mode === "PREPAID" ? "Avans balansı" : "Balans (− borc)"}</span><span class="mono" style="color:${isNeg(d.balance) ? "var(--err)" : "var(--text)"}">${fmtMoney(d.balance)}</span></div>
+        ${d.payment_mode === "CREDIT" && d.credit_limit ? `<div class="kv"><span>Borc limiti</span><span class="mono">${fmtMoney(d.credit_limit)}</span></div>` : ""}
         ${d.daily_limit_l ? `<div class="kv"><span>Gündəlik limit: qalıb</span><span class="mono">${fmtNum(dayLeft, 2)} / ${fmtNum(d.daily_limit_l, 0)} L</span></div>` : ""}
         ${d.monthly_limit_l ? `<div class="kv"><span>Aylıq limit: qalıb</span><span class="mono">${fmtNum(monLeft, 2)} / ${fmtNum(d.monthly_limit_l, 0)} L</span></div>` : ""}
         <label class="field"><span class="label">Vurulan litr</span><input class="input num mono" name="liters" inputmode="decimal" required style="font-size:28px;padding:14px"></label>
@@ -114,9 +117,9 @@ export async function render(root, ctx) {
       const emp = f.employee?.value || null;
       busy(f.querySelector(".btn.success"), async () => {
         try {
-          const r = d.kind === "COUPON"
-            ? await rpc("api_coupon_redeem", { p_station: ctx.station.id, p_text: text, p_employee: emp })
-            : await rpc("api_vehicle_fill", { p_station: ctx.station.id, p_text: text, p_liters: f.liters.value, p_employee: emp });
+          const r = await withLimit(ctx, (approval) => d.kind === "COUPON"
+            ? rpc("api_coupon_redeem", { p_station: ctx.station.id, p_text: text, p_employee: emp, p_approval: approval })
+            : rpc("api_vehicle_fill", { p_station: ctx.station.id, p_text: text, p_liters: f.liters.value, p_employee: emp, p_approval: approval }));
           toast(`Yazıldı: ${fmtNum(r.liters, 2)} L · ${fmtMoney(r.amount)}`);
           navigator.vibrate?.(150);
           reset(); loadRecent();

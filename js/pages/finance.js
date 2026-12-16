@@ -123,46 +123,81 @@ function pendingView(body, d, ctx, done) {
 async function listView(body, d, ctx, done, root) {
   filter.from ||= monthStart(); filter.to ||= dayEnd();
   const r = await rpc("api_fin_list", { p_station: ctx.station.id, p_account: filter.account || null, p_from: toIso(filter.from), p_to: toIso(filter.to, true) });
+  const cats = [...new Set(r.rows.map((x) => x.category).filter(Boolean))].sort();
+  const parties = [...new Set(r.rows.map((x) => x.counterparty).filter(Boolean))].sort();
   body.innerHTML = `
-    <div class="row" style="margin-bottom:12px">
+    <div class="row" style="margin-bottom:8px">
       <select class="input" id="acc" style="max-width:240px"><option value="">Bütün hesablar</option>${d.accounts.map((a) => `<option value="${a.id}" ${filter.account === a.id ? "selected" : ""}>${esc(a.name)}</option>`).join("")}</select>
       <input class="input" type="datetime-local" id="from" value="${filter.from}" style="max-width:220px">
       <input class="input" type="datetime-local" id="to" value="${filter.to}" style="max-width:220px">
       <button class="btn ghost" id="go">Göstər</button>
+    </div>
+    <div class="row" style="margin-bottom:12px">
+      <select class="input" id="fk" style="max-width:190px"><option value="">Bütün növlər</option>${Object.entries(TX).map(([k, l]) => `<option value="${k}" ${filter.kind === k ? "selected" : ""}>${l}</option>`).join("")}</select>
+      <select class="input" id="fc" style="max-width:220px"><option value="">Bütün kateqoriyalar</option>${cats.map((c) => `<option ${filter.cat === c ? "selected" : ""}>${esc(c)}</option>`).join("")}</select>
+      <select class="input" id="fp" style="max-width:220px"><option value="">Bütün tərəflər</option>${parties.map((c) => `<option ${filter.party === c ? "selected" : ""}>${esc(c)}</option>`).join("")}</select>
+      <select class="input" id="fs" style="max-width:170px"><option value="">Bütün statuslar</option>${Object.entries(STATUS).map(([k, [l]]) => `<option value="${k}" ${filter.status === k ? "selected" : ""}>${l}</option>`).join("")}</select>
+      <input class="input" id="fq" placeholder="Söz ilə axtarış…" value="${esc(filter.q ?? "")}" style="max-width:220px">
     </div>
     ${r.opening !== null ? `<div class="grid g3" style="margin-bottom:12px">
       <div class="card pad"><div class="stat-label">Dövrün əvvəlinə</div><div class="stat-value mono" style="font-size:18px">${fmtMoney(r.opening)}</div></div>
       <div class="card pad"><div class="stat-label">Dövrün sonuna</div><div class="stat-value mono" style="font-size:18px">${fmtMoney(r.closing)}</div></div></div>` : ""}
     <div class="card"><div class="table-wrap"><table class="tbl" style="min-width:960px">
       <thead><tr><th>Tarix və saat</th><th>Növ</th><th>Haradan → hara</th><th>Kateqoriya / tərəf</th><th>Təsvir</th><th class="num">Məbləğ</th><th>Status</th><th></th></tr></thead>
-      <tbody>${r.rows.map((x) => `<tr style="${x.status === "CANCELLED" || x.status === "REJECTED" ? "opacity:.55" : ""}">
+      <tbody id="rows"></tbody><tfoot id="tot"></tfoot>
+    </table></div></div>`;
+  // istiqamət: hesab seçilibsə — həmin hesaba görə; seçilməyibsə — əməliyyatın növünə görə (köçürmə — neytral)
+  const dir = (x) => x.sign ?? ({ INCOME: 1, CUSTOMER_RECEIPT: 1, OPENING: 1, EXPENSE: -1, SUPPLIER_PAYMENT: -1 }[x.kind] ?? 0);
+  const draw = () => {
+    const q = (filter.q ?? "").toLowerCase().trim();
+    const rows = r.rows.filter((x) => (!filter.kind || x.kind === filter.kind) && (!filter.cat || x.category === filter.cat)
+      && (!filter.party || x.counterparty === filter.party) && (!filter.status || x.status === filter.status)
+      && (!q || [x.category, x.counterparty, x.description, x.document_no, x.from, x.to, TX[x.kind]].join(" ").toLowerCase().includes(q)));
+    $("#rows", body).innerHTML = rows.map((x) => `<tr style="${x.status === "CANCELLED" || x.status === "REJECTED" ? "opacity:.55" : ""}">
         <td style="white-space:nowrap">${fmtDateTime(x.at)}</td><td>${TX[x.kind]}</td>
         <td class="small">${esc(x.from ?? "")}${x.from && x.to ? " → " : ""}${esc(x.to ?? "")}</td>
         <td class="small">${esc(x.category ?? "")}${x.counterparty ? `<div>${esc(x.counterparty)}</div>` : ""}</td>
         <td class="small">${esc(x.description ?? "")}${x.document_no ? ` · ${esc(x.document_no)}` : ""}${x.split ? splitLine(x.split) : ""}${x.cancel_reason ? `<div>Ləğv: ${esc(x.cancel_reason)}</div>` : ""}</td>
-        <td class="num mono bold" style="color:${x.sign === 1 ? "var(--ok)" : x.sign === -1 ? "var(--err)" : "var(--text)"}">${x.sign === -1 ? "−" : x.sign === 1 ? "+" : ""}${fmtNum(x.amount, 2)}</td>
+        <td class="num mono bold" style="color:${dir(x) === 1 ? "var(--ok)" : dir(x) === -1 ? "var(--err)" : "var(--text)"}">${dir(x) === -1 ? "−" : dir(x) === 1 ? "+" : ""}${fmtNum(x.amount, 2)}</td>
         <td><span class="badge ${STATUS[x.status][1]}">${STATUS[x.status][0]}</span></td>
         <td style="white-space:nowrap">${d.can_approve && !x.is_system && (x.status === "APPROVED" || x.status === "PENDING") ? `${DLG[x.kind] ? `<button class="link" data-fix="${x.group_id}">düzəlt</button> · ` : ""}<button class="link" data-cancel="${x.group_id}">ləğv</button>` : ""}</td></tr>`).join("")
-        || `<tr><td colspan="8" class="muted" style="text-align:center">Bu dövrdə əməliyyat yoxdur</td></tr>`}</tbody>
-    </table></div></div>`;
-  $("#go", body).onclick = () => { filter = { account: $("#acc", body).value, from: $("#from", body).value, to: $("#to", body).value }; render(root, ctx); };
+      || `<tr><td colspan="8" class="muted" style="text-align:center">Seçilmiş şərtlərə uyğun əməliyyat yoxdur</td></tr>`;
+    const ok = rows.filter((x) => x.status === "APPROVED");
+    const inn = add(ok.filter((x) => dir(x) === 1).map((x) => x.amount)), out = add(ok.filter((x) => dir(x) === -1).map((x) => x.amount));
+    const tr = add(ok.filter((x) => dir(x) === 0).map((x) => x.amount));
+    const pend = add(rows.filter((x) => x.status === "PENDING").map((x) => x.amount));
+    $("#tot", body).innerHTML = `<tr><td colspan="5">Cəmi (${rows.length} qeyd, təsdiqlənmişlər): daxil olub <b class="mono" style="color:var(--ok)">+${fmtNum(inn, 2)}</b> ·
+      çıxıb <b class="mono" style="color:var(--err)">−${fmtNum(out, 2)}</b>${!isZero(tr) ? ` · köçürmə ${fmtNum(tr, 2)}` : ""}${!isZero(pend) ? ` · gözləyən ${fmtNum(pend, 2)}` : ""}</td>
+      <td class="num mono">${fmtMoney(subtract(inn, out, 2))}</td><td colspan="2"></td></tr>`;
+    bindRows();
+  };
+  const bindRows = () => {
+    body.querySelectorAll("[data-fix]").forEach((b) => b.onclick = async () => {
+      try {
+        const g = await rpc("api_fin_group", { p_group: b.dataset.fix });
+        const pre = { ...g, at: isoToLocal(g.at) };
+        if ((g.kind === "SUPPLIER_PAYMENT" || g.kind === "CUSTOMER_RECEIPT") && g.method === "CASH") pre.cash_account_id = g.account_id;
+        if (g.kind === "CUSTOMER_RECEIPT" && g.method === "POS") pre.pos_account_id = g.account_id;
+        CORR = { group: g.group_id, pre };
+        DIALOGS[DLG[g.kind]](d, ctx, () => done("Düzəliş edildi — köhnə qeyd ləğv olundu, yenisi yazıldı"));
+      } catch (e) { toast(e.message, "error"); }
+    });
+    body.querySelectorAll("[data-cancel]").forEach((b) => b.onclick = () => {
+      const reason = prompt("Ləğv səbəbi (bütün hissələri ilə birlikdə ləğv olunur):"); if (!reason) return;
+      rpc("api_fin_cancel", { p_group: b.dataset.cancel, p_reason: reason }).then(() => done("Ləğv edildi"), (e) => toast(e.message, "error"));
+    });
+  };
+  const sync = () => { filter.kind = $("#fk", body).value; filter.cat = $("#fc", body).value; filter.party = $("#fp", body).value; filter.status = $("#fs", body).value; filter.q = $("#fq", body).value; draw(); };
+  ["#fk", "#fc", "#fp", "#fs"].forEach((id) => $(id, body).onchange = sync);
+  $("#fq", body).oninput = sync;
+  $("#go", body).onclick = () => { filter = { ...filter, account: $("#acc", body).value, from: $("#from", body).value, to: $("#to", body).value }; render(root, ctx); };
   $("#acc", body).onchange = () => $("#go", body).click();
-  body.querySelectorAll("[data-fix]").forEach((b) => b.onclick = async () => {
-    try {
-      const g = await rpc("api_fin_group", { p_group: b.dataset.fix });
-      const pre = { ...g, at: isoToLocal(g.at) };
-      if (g.kind === "SUPPLIER_PAYMENT" && g.method === "CASH") pre.cash_account_id = g.account_id;
-      CORR = { group: g.group_id, pre };
-      DIALOGS[DLG[g.kind]](d, ctx, () => done("Düzəliş edildi — köhnə qeyd ləğv olundu, yenisi yazıldı"));
-    } catch (e) { toast(e.message, "error"); }
-  });
-  body.querySelectorAll("[data-cancel]").forEach((b) => b.onclick = () => {
-    const reason = prompt("Ləğv səbəbi (bütün hissələri ilə birlikdə ləğv olunur):"); if (!reason) return;
-    rpc("api_fin_cancel", { p_group: b.dataset.cancel, p_reason: reason }).then(() => done("Ləğv edildi"), (e) => toast(e.message, "error"));
-  });
+  draw();
 }
 const splitLine = (s) => {
   const vatFrom = s.vat_from_bank && !isZero(s.vat_from_bank) ? ` (${s.method === "CASH" ? "kassadan" : "bankdan"} ${fmtNum(s.vat_from_bank, 2)}${s.vat_from_deposit && !isZero(s.vat_from_deposit) ? `, depozitdən ${fmtNum(s.vat_from_deposit, 2)}` : ""})` : "";
+  if (s.expense_id) return "";
+  if (s.vat_dest) return `<div class="faint">${CPURPOSE.find((p) => p[0] === s.purpose)?.[1] ?? ""} · ${CMETHOD[s.method] ?? ""} · əsas ${fmtNum(s.net, 2)} · ƏDV ${fmtNum(s.vat, 2)}${!isZero(s.vat ?? "0") ? (s.vat_dest === "DEPOSIT" ? " (ƏDV depozitə)" : " (ƏDV eyni hesaba)") : ""}</div>`;
   if (s.purpose) return `<div class="faint">${PURPOSE.find((p) => p[0] === s.purpose)?.[1] ?? ""} · əsas ${fmtNum(s.net, 2)} · ƏDV ${fmtNum(s.vat, 2)}${vatFrom}</div>`;
   if (!s.liters) return "";
   return `<div class="faint">${fmtNum(s.liters, 3)} L × ${fmtNum(s.road_tax_rate, 2)} = yol vergisi ${fmtNum(s.road_tax, 2)} · əsas ${fmtNum(s.net, 2)} · ƏDV ${fmtNum(s.vat, 2)}${vatFrom}</div>`;
@@ -239,7 +274,7 @@ function form(title, html, submit, opts = {}) {
       const f = $("#f", body); opts.onMount?.(body, close);
       if (corr) {
         CORR.body = body;
-        for (const k of ["method", "supplier_id", "purpose", "invoice_id", "customer_id", "category_id", "account_id", "cash_account_id", "to_account_id", "employee_id", "amount", "net_amount", "vat_amount", "price", "vat_source", "at", "description", "document_no"]) {
+        for (const k of ["method", "supplier_id", "purpose", "invoice_id", "customer_id", "batch_id", "sales_invoice_id", "category_id", "account_id", "cash_account_id", "pos_account_id", "to_account_id", "employee_id", "amount", "net_amount", "vat_amount", "price", "vat_source", "vat_dest", "at", "description", "document_no"]) {
           const el = f.elements[k], v = CORR.pre[k];
           if (!el || v === null || v === undefined || v === "") continue;
           el.value = ["price", "amount", "net_amount", "vat_amount"].includes(k) ? String(v).replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, "") : v;
@@ -291,6 +326,9 @@ function splitPreview(body) {
 const debtTxt = (v) => (isNeg(v) ? `alacaq ${fmtMoney(subtract("0", v, 2))}` : isZero(v ?? "0") ? "0,00 ₼" : `borc ${fmtMoney(v)}`);
 const debtColor = (v) => (isNeg(v) ? "var(--ok)" : isZero(v ?? "0") ? "var(--text)" : "var(--err)");
 const PURPOSE = [["ADVANCE", "Avans ödənişi"], ["INVOICE", "Qaimə ödənişi"], ["OTHER", "Digər"]];
+const CPURPOSE = [["ADVANCE", "Avans ödənişi"], ["COUPON", "Talon ödənişi"], ["CREDIT", "Nisyə ödənişi"]];
+const CMETHOD = { BANK: "bank köçürməsi", POS: "POS terminal", CASH: "nağd" };
+const balTxt = (v) => (isNeg(v) ? `borc ${fmtMoney(subtract("0", v, 2))}` : isZero(v ?? "0") ? "0,00 ₼" : `avans ${fmtMoney(v)}`);
 const num0 = (v) => cleanNum(v) ?? "0";
 const toggleMethod = (body) => {
   const sync = () => { const m = $("[name=method]", body).value; body.querySelectorAll("[data-m]").forEach((el) => el.classList.toggle("hidden", el.dataset.m !== m)); };
@@ -307,20 +345,75 @@ const DIALOGS = {
     ${dateField()}${field("Təsvir", `<input class="input" name="description" placeholder="Məs.: kassadan banka mədaxil">`)}`,
     async (v, close) => { await send("api_fin_entry", { p_station: ctx.station.id, p_data: { kind: "TRANSFER", ...v, at: toIso(v.at) } }); close(); done("Köçürüldü"); }),
   customer: (d, ctx, done) => form("Müştəridən ödəniş", `
-    ${field("Müştəri", `<select class="input" name="customer_id" required><option value="">— seçin —</option>${d.customers.map((c) => `<option value="${c.id}">${esc(c.name)}${c.voen ? " · " + esc(c.voen) : ""} (${isNeg(c.balance) ? "borc " : "avans "}${fmtMoney(c.balance)})</option>`).join("")}</select>`,
-      d.customers.length ? "" : "Müştəri hələ yoxdur — Hesablaşma bölməsində nisyə/talon yazanda əlavə olunur")}
-    ${field("Üsul", `<select class="input" name="method"><option value="BANK">Bank köçürməsi (bölgü ilə)</option><option value="CASH">Nağd</option></select>`)}
+    ${field("Müştəri", `<select class="input" name="customer_id" id="cus" required><option value="">— seçin —</option>${d.customers.map((c) =>
+      `<option value="${c.id}">${esc(c.name)}${c.voen ? " · " + esc(c.voen) : ""} — ${balTxt(c.balance)}</option>`).join("")}</select>`,
+      d.customers.length ? "" : "Müştəri hələ yoxdur — Müştərilər bölməsində əlavə edin")}
+    ${field("Ödənişin növü", `<input type="hidden" name="purpose" id="cpurp" value="ADVANCE">
+      <div class="row" style="gap:6px;flex-wrap:nowrap">${CPURPOSE.map(([k, l]) => `<button type="button" class="btn ghost sm" data-cpurp="${k}" style="flex:1">${l}</button>`).join("")}</div>`)}
+    <div id="cdoc-c">${field("Talon dəsti (istəyə görə)", `<select class="input" name="batch_id" id="cbatch"><option value="">—</option></select>`)}</div>
+    <div id="cdoc-i">${field("Satış qaiməsi (istəyə görə)", `<select class="input" name="sales_invoice_id" id="cinv"><option value="">—</option></select>`, "Seçilsə, qaimənin ödənilməmiş əsas və ƏDV hissəsi avtomatik yazılır")}</div>
+    ${field("Ödəniş üsulu", `<select class="input" name="method" id="cmeth"><option value="BANK">Bank köçürməsi</option><option value="POS">POS terminal</option><option value="CASH">Nağd</option></select>`)}
     <div data-m="BANK">${field("Bank hesabı", `<select class="input" name="account_id">${accOpts(d, ["BANK"])}</select>`)}</div>
-    ${field("Məbləğ (₼)", `<input class="input num mono" name="amount" inputmode="decimal" required>`)}
-    <div data-m="BANK">${field("Litr qiyməti (pərakəndə)", `<input class="input num mono" name="price" inputmode="decimal" list="prices">
-      <datalist id="prices">${d.fuel_prices.map((p) => `<option value="${p.price.replace(/0+$/, "").replace(/\.$/, "")}">${esc(p.fuel_name)}</option>`).join("")}</datalist>`, "Qüvvədə olan qiymətlərdən seçin və ya yazın")}</div>
+    <div data-m="POS">${field("POS hesabı", `<select class="input" name="pos_account_id">${accOpts(d, ["POS_TRANSIT"])}</select>`, "Pul «POS — banka düşməmiş pul» hesabına yazılır; banka düşəndə «POS → bank» ilə köçürülür")}</div>
+    <div data-m="CASH">${field("Kassa", `<select class="input" name="cash_account_id">${accOpts(d, ["CASH"])}</select>`)}</div>
+    <div class="form-grid">
+      ${field("Əsas məbləğ (₼)", `<input class="input num mono" name="net_amount" id="cnet" inputmode="decimal" placeholder="0,00">`)}
+      ${field("ƏDV məbləği (₼)", `<input class="input num mono" name="vat_amount" id="cvat" inputmode="decimal" placeholder="0,00">`)}
+    </div>
+    ${field("ƏDV hansı hesaba köçürülür", `<select class="input" name="vat_dest" id="cdest"><option value="DEPOSIT">ƏDV depozit hesabına</option><option value="MAIN">Bank hesabına</option></select>`)}
     <div id="split"></div>
-    ${dateField()}${field("Sənəd nömrəsi (ödəniş tapşırığı)", `<input class="input" name="document_no">`)}`,
+    ${dateField()}
+    <div class="form-grid">${field("Sənəd nömrəsi (ödəniş tapşırığı, çek)", `<input class="input" name="document_no">`)}${field("Qeyd", `<input class="input" name="description">`)}</div>`,
     async (v, close) => {
-      const data = { ...v, at: toIso(v.at) }; if (v.method === "CASH") { delete data.account_id; delete data.price; }
+      const data = { ...v, at: toIso(v.at), account_id: v.method === "CASH" ? v.cash_account_id : v.method === "POS" ? v.pos_account_id : v.account_id };
+      delete data.cash_account_id; delete data.pos_account_id;
+      if (data.purpose !== "COUPON") delete data.batch_id;
+      if (data.purpose !== "CREDIT") delete data.sales_invoice_id;
       const r = await send("api_customer_receipt", { p_station: ctx.station.id, p_data: data });
       close(); done(`Ödəniş yazıldı. Müştərinin balansı: ${fmtMoney(r.balance)}`);
-    }, { onMount: (b) => { toggleMethod(b); splitPreview(b); } }),
+    }, {
+      onMount: (b) => {
+        toggleMethod(b);
+        let destTouched = false;
+        const cus = () => d.customers.find((x) => x.id === $("#cus", b).value);
+        const fillDocs = () => {
+          const id = $("#cus", b).value;
+          const bl = (d.coupon_batches ?? []).filter((x) => x.customer_id === id), il = (d.sales_invoices ?? []).filter((x) => x.customer_id === id);
+          $("#cbatch", b).innerHTML = `<option value="">—</option>` + bl.map((x) => `<option value="${x.id}">${fmtDateTime(x.created_at)} · ${esc(x.fuel_name)} · ${x.quantity} × ${fmtNum(x.liters_each, 0)} L${x.debit_mode === "ISSUE" ? ` · ${fmtMoney(x.total)}` : ""} · ödənilib ${fmtMoney(x.paid)}</option>`).join("");
+          $("#cinv", b).innerHTML = `<option value="">—</option>` + il.map((x) => `<option value="${x.id}">${esc(x.number)} · ${fmtDateTime(x.issued_at)} · ${fmtMoney(x.total)} · qalıq: əsas ${fmtNum(x.due_main, 2)} / ƏDV ${fmtNum(x.due_vat, 2)}</option>`).join("");
+        };
+        const setPurpose = () => {
+          const p = $("#cpurp", b).value;
+          b.querySelectorAll("[data-cpurp]").forEach((x) => x.classList.toggle("ghost", x.dataset.cpurp !== p));
+          $("#cdoc-c", b).classList.toggle("hidden", p !== "COUPON"); $("#cdoc-i", b).classList.toggle("hidden", p !== "CREDIT");
+          upd();
+        };
+        const upd = () => {
+          const m = $("#cmeth", b).value, net = num0($("#cnet", b).value), vat = num0($("#cvat", b).value);
+          const mainName = { BANK: "Bank hesabına", POS: "POS hesabına (banka düşməmiş)", CASH: "Kassaya" }[m];
+          $("#cdest option[value=MAIN]", b).textContent = mainName + " (əsasla birlikdə)";
+          if (!destTouched) $("#cdest", b).value = m === "BANK" ? "DEPOSIT" : "MAIN";
+          const dest = $("#cdest", b).value, tot = add([net, vat]), c = cus();
+          $("#split", b).innerHTML = isZero(tot) ? "" : `<div class="card pad" style="background:var(--bg);margin-bottom:12px">
+            ${!isZero(net) ? `<div class="kv bold" style="color:var(--text)"><span>→ ${mainName}: əsas</span><span class="mono">${fmtMoney(net)}</span></div>` : ""}
+            ${!isZero(vat) ? `<div class="kv bold" style="color:var(--text)"><span>→ ${dest === "DEPOSIT" ? "ƏDV depozit hesabına" : mainName}: ƏDV</span><span class="mono">${fmtMoney(vat)}</span></div>` : ""}
+            <div class="kv" style="border-top:1px solid var(--border);margin-top:6px;padding-top:6px"><span>Cəmi ödəniş</span><span class="mono bold">${fmtMoney(tot)}</span></div>
+            ${c ? `<div class="kv"><span>Müştərinin balansı: indi → ödənişdən sonra</span><span class="mono">${balTxt(c.balance)} → ${balTxt(add([c.balance, tot]))}</span></div>` : ""}
+            ${m === "POS" && dest === "DEPOSIT" ? notice("warn", "POS pulu banka bir yerdə düşür. ƏDV-ni depozitə yazsanız, «POS → bank» zamanı POS hesabında bu məbləğ qədər az pul görünəcək.") : ""}</div>`;
+        };
+        $("#cus", b).addEventListener("change", () => { fillDocs(); upd(); });
+        $("#cpurp", b).addEventListener("change", setPurpose);
+        b.querySelectorAll("[data-cpurp]").forEach((x) => x.onclick = () => { $("#cpurp", b).value = x.dataset.cpurp; setPurpose(); });
+        $("#cinv", b).addEventListener("change", (e) => {
+          const i = (d.sales_invoices ?? []).find((x) => x.id === e.target.value); if (!i) return;
+          $("#cnet", b).value = isNeg(i.due_main) ? "0" : i.due_main; $("#cvat", b).value = isNeg(i.due_vat) ? "0" : i.due_vat; upd();
+        });
+        $("#cdest", b).addEventListener("change", () => { destTouched = true; upd(); });
+        b.querySelectorAll("#cnet,#cvat,#cmeth").forEach((el) => { el.addEventListener("input", upd); el.addEventListener("change", upd); });
+        if (CORR) destTouched = true;
+        setPurpose();
+      },
+    }),
   supplier: (d, ctx, done) => form("Təchizatçıya ödəniş", `
     ${notice("info", "Ödəniş rəhbər və ya baş mühasib təsdiqləyəndən sonra hesabdan çıxılır və borc azalır.")}
     ${field("Təchizatçı", `<select class="input" name="supplier_id" id="sup" required><option value="">— seçin —</option>${d.suppliers.map((s) =>

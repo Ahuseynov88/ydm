@@ -1,6 +1,7 @@
-// TOPDAN SATIŞ — çəndən birbaşa (kalonkadan keçmədən) müştəriyə satış..
+// TOPDAN SATIŞ — çəndən birbaşa (kalonkadan keçmədən) müştəriyə satış.
 // Çən qalığı azalır, müştəri borclanır, satış qaiməsinə düşür (dərhal və ya ay sonu).
 import { rpc } from "../api.js";
+import { withLimit } from "../limit.js";
 import { esc, notice, emptyBox, openModal, toast, busy, icon, $, formData } from "../ui.js";
 import { fmtNum, fmtMoney, fmtPrice, fmtDateTime, isNeg, mul } from "../format.js";
 import { printInvoice } from "../docs.js";
@@ -84,8 +85,9 @@ function saleDialog(ctx, d, done) {
         const v = formData(f);
         busy(f.querySelector(".btn.block"), async () => {
           try {
-            const r = await rpc("api_customer_sale_save", { p_station: ctx.station.id, p_data: {
-              ...v, sold_at: v.sold_at ? v.sold_at + ":00+04:00" : null, paid_cash: f.paid_cash.checked } });
+            const data = { ...v, sold_at: v.sold_at ? v.sold_at + ":00+04:00" : null, paid_cash: f.paid_cash.checked };
+            // müştərinin limiti keçilirsə — rəhbər yerində təsdiqləyir
+            const r = await withLimit(ctx, (approval) => rpc("api_customer_sale_save", { p_station: ctx.station.id, p_data: { ...data, approval } }));
             close(); toast(`Satış yazıldı: ${fmtMoney(r.amount)}`);
             if (f.invoice_now.checked) {
               try {

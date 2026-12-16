@@ -1,19 +1,36 @@
 // İdarə paneli — bütün rəqəmlər real satışlardan (bağlanmış satış dövrlərindən) yığılır.
+// Satış yanacaq növləri üzrə göstərilir: litr, qiymət(lər), məbləğ; sonda cəmi.
 import { rpc } from "../api.js";
 import { esc, notice } from "../ui.js";
 import { fmtMoney, fmtNum, fmtPrice, fmtDateTime, add, subtract, isNeg } from "../format.js";
 import { ACTIONS, ENTITIES } from "../labels.js";
 
+// Yanacaq üzrə cədvəl: Yanacaq | Litr | Qiymət | Məbləğ + Cəmi
+function fuelTable(rows, empty) {
+  if (!rows.length) return `<div class="muted small">${empty}</div>`;
+  const tl = add(rows.map((x) => x.liters), 3), ta = add(rows.map((x) => x.amount), 2);
+  return `<div class="table-wrap"><table class="tbl" style="font-size:13px">
+    <thead><tr><th>Yanacaq</th><th class="num">Litr</th><th class="num">Qiymət</th><th class="num">Məbləğ</th></tr></thead>
+    <tbody>${rows.map((t) => `<tr><td><span class="dot" style="background:${esc(t.color)}"></span>${esc(t.fuel_name)}</td>
+      <td class="num mono">${fmtNum(t.liters, 3)}</td>
+      <td class="num mono" style="white-space:nowrap">${(t.prices ?? []).map((p) => fmtPrice(p)).join(" / ")}</td>
+      <td class="num mono bold">${fmtMoney(t.amount)}</td></tr>`).join("")}</tbody>
+    <tfoot><tr><td>Cəmi</td><td class="num mono">${fmtNum(tl, 3)} L</td><td></td><td class="num mono">${fmtMoney(ta)}</td></tr></tfoot>
+  </table></div>`;
+}
+
 export async function render(root, ctx) {
   const d = await rpc("api_dashboard", { p_station: ctx.station.id });
   const totAmount = add(d.today_by_fuel.map((x) => x.amount), 2);
-  const totLiters = add(d.today_by_fuel.map((x) => x.liters), 3);
   const max = Math.max(0, ...d.daily.map((x) => Number(x.amount)));
   root.innerHTML = `
-    <div class="page-head"><div><h1>İdarə paneli</h1><p>${esc(ctx.station.name)} · ${fmtDateTime(new Date())}</p></div></div>
+    <div class="page-head"><div><h1>İdarə paneli</h1><p>${esc(ctx.station.name)} · ${fmtDateTime(new Date())}</p></div>
+      ${ctx.can("reports.view") ? `<a class="btn ghost" href="#/hesabatlar">Hesabatlar →</a>` : ""}</div>
     <div class="grid g4">
       <div class="card pad-l"><div class="stat-label">Bugünkü satış</div><div class="stat-value mono">${fmtMoney(totAmount)}</div><div class="small faint">Bağlanmış satış dövrlərindən</div></div>
-      <div class="card pad-l"><div class="stat-label">Bugün satılan litr</div><div class="stat-value mono">${fmtNum(totLiters, 3)} L</div></div>
+      <div class="card pad-l"><div class="stat-label">Bugün satılan — yanacaq üzrə</div>
+        ${d.today_by_fuel.length ? d.today_by_fuel.map((t) => `<div class="kv" style="font-size:14px;color:var(--text)"><span><span class="dot" style="background:${esc(t.color)}"></span>${esc(t.fuel_name)}</span>
+          <span class="mono bold">${fmtNum(t.liters, 3)} L</span></div>`).join("") : `<div class="muted small">Bu gün bağlanmış satış dövrü yoxdur</div>`}</div>
       <div class="card pad-l"><div class="stat-label">Növbə</div>
         ${d.open ? `<div class="stat-value" style="font-size:18px;color:var(--warn)">Açıqdır</div><div class="small muted">${fmtDateTime(d.open.opened_at)}-dən · dövr #${d.open.seq}</div>`
                  : `<div class="stat-value muted" style="font-size:18px">Açıq növbə yoxdur</div>`}
@@ -48,29 +65,22 @@ export async function render(root, ctx) {
           <div><div class="bold">${esc(t.name)}</div><div class="small muted">${esc(t.fuel_name)}</div>
           <div class="mono bold" style="color:${isNeg(t.balance) ? "var(--err)" : pct < 15 ? "var(--warn)" : "var(--text)"}">${fmtNum(t.balance, 0)} L</div>
           <div class="small faint">${pct.toFixed(0)}% · ${fmtNum(t.capacity_l, 0)} L</div></div></div>`; }).join("")}</div></div>` : ""}
-    <div class="split" style="margin-top:16px">
-      <div class="card pad-l"><h2 style="margin-bottom:16px">Son 7 günün satışı</h2>
-        <div class="bars">${d.daily.map((x) => `
-          <div title="${fmtMoney(x.amount)} · ${fmtNum(x.liters, 3)} L">
-            <div class="mono faint" style="font-size:10px">${Number(x.amount) ? fmtNum(x.amount, 0) : ""}</div>
-            <div class="bar" style="height:${max ? Math.max(2, (Number(x.amount) / max) * 140) : 2}px"></div>
-            <div class="small muted">${x.day.slice(8, 10)}.${x.day.slice(5, 7)}</div>
-          </div>`).join("")}</div>
-      </div>
-      <div class="card pad-l"><h2 style="margin-bottom:12px">Bugün yanacaq növləri üzrə</h2>
-        ${d.today_by_fuel.length ? d.today_by_fuel.map((t) => `
-          <div style="margin-bottom:12px">
-            <div class="kv" style="font-size:14px;color:var(--text)"><span>${esc(t.fuel_name)}</span><span class="mono bold">${fmtMoney(t.amount)}</span></div>
-            <div class="progress"><div style="background:${esc(t.color)};width:${Number(totAmount) ? (Number(t.amount) / Number(totAmount)) * 100 : 0}%"></div></div>
-            <div class="small muted">${fmtNum(t.liters, 3)} L</div>
-          </div>`).join("") : `<div class="muted small">Bu gün bağlanmış satış dövrü yoxdur</div>`}
-      </div>
+    <div class="half" style="margin-top:16px">
+      <div class="card pad-l"><h2 style="margin-bottom:12px">Bugün yanacaq növləri üzrə</h2>${fuelTable(d.today_by_fuel, "Bu gün bağlanmış satış dövrü yoxdur")}</div>
+      <div class="card pad-l"><h2 style="margin-bottom:12px">Son 7 gün yanacaq növləri üzrə</h2>${fuelTable(d.week_by_fuel ?? [], "Son 7 gündə satış yoxdur")}</div>
+    </div>
+    <div class="card pad-l" style="margin-top:16px"><h2 style="margin-bottom:16px">Son 7 günün satışı</h2>
+      <div class="bars">${d.daily.map((x) => `
+        <div title="${fmtMoney(x.amount)} · ${fmtNum(x.liters, 3)} L">
+          <div class="mono faint" style="font-size:10px">${Number(x.amount) ? fmtNum(x.amount, 0) : ""}</div>
+          <div class="bar" style="height:${max ? Math.max(2, (Number(x.amount) / max) * 140) : 2}px"></div>
+          <div class="small muted">${x.day.slice(8, 10)}.${x.day.slice(5, 7)}</div>
+        </div>`).join("")}</div>
     </div>
     <div class="half" style="margin-top:16px">
       <div class="card pad-l"><h2 style="margin-bottom:12px">Xəbərdarlıqlar</h2>
         <div class="stack">${d.warnings.length ? d.warnings.map((w) => notice(w.level, w.text)).join("") : notice("success", "Xəbərdarlıq yoxdur")}</div></div>
       <div class="card pad-l"><h2 style="margin-bottom:12px">Son əməliyyatlar</h2>
         ${d.recent.length ? d.recent.map((a) => `<div class="kv" style="font-size:13px"><span style="color:var(--text)">${esc(a.who ?? "—")} · <span class="muted">${esc(ACTIONS[a.action] ?? a.action)} · ${esc(ENTITIES[a.entity] ?? a.entity)}</span></span><span class="faint" style="white-space:nowrap">${fmtDateTime(a.at)}</span></div>`).join("") : `<div class="muted small">Əməliyyat yoxdur</div>`}</div>
-    </div>
-    <p class="small faint" style="margin-top:24px">Kassa və bank qalıqları, gəlir-xərc və müştəri borcları Mərhələ 4–5-də bu panelə əlavə olunacaq.</p>`;
+    </div>`;
 }

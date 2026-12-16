@@ -1,4 +1,4 @@
-// NÖVBƏ HESABLAŞMASI — işçi açarları üzrə satış, kart/talon/nisyə, xərclər, təhvil, kəsir/artıq....
+// NÖVBƏ HESABLAŞMASI — işçi açarları üzrə satış, kart/talon/nisyə, xərclər, təhvil, kəsir/artıq.
 //   Satış (işçi)   = Σ açar litri × dövrün qiyməti
 //   Təhvil verməli = Satış − kart − talon − nisyə − təsdiqlənmiş xərclər
 //   Fərq           = Faktiki təhvil − Təhvil verməli  (+ artıq, − kəsir)
@@ -8,6 +8,7 @@ import { rpc } from "../api.js";
 import { esc, notice, emptyBox, openModal, toast, busy, icon, $, formData, loadScript } from "../ui.js";
 import { fmtNum, fmtMoney, fmtPrice, fmtDateTime, isNeg, isZero, subtract, mul } from "../format.js";
 import { PAY_KIND, PAY_SOURCE } from "../labels.js";
+import { withLimit } from "../limit.js";
 
 export async function render(root, ctx, path) {
   const id = path.split("/")[2];
@@ -126,7 +127,8 @@ async function detail(root, ctx, shiftId) {
           <span>${PAY_KIND[p.kind]}${PAY_SOURCE[p.source] ? ` <b>(${PAY_SOURCE[p.source]})</b>` : ""}${p.customer ? " · " + esc(p.customer) : ""}${p.reference ? " · " + esc(p.reference) : ""}${p.liters ? " · " + fmtNum(p.liters, 2) + " L" : ""}${p.source === "MANUAL" && p.plate ? " · " + esc(p.plate) : ""}${p.driver_name ? " · " + esc(p.driver_name) : ""} · ${fmtDateTime(p.taken_at ?? p.created_at)}${p.voided ? " · ləğv: " + esc(p.void_reason) : ""}</span>
           <span class="mono">${fmtMoney(p.amount)} ${!p.voided && !st && !p.invoiced ? `<button class="link" data-void="${p.id}">ləğv et</button>` : ""}</span></div>`).join("")}
         ${exps.map((x) => `<div class="kv" style="font-size:12px;${x.status === "REJECTED" ? "text-decoration:line-through;opacity:.6" : ""}">
-          <span>Xərc · ${esc(x.category)}${x.note ? " · " + esc(x.note) : ""} · <b>${{ PENDING: "gözləyir", APPROVED: "təsdiqlənib", REJECTED: "rədd" }[x.status]}</b></span>
+          <span>${x.purpose === "HANDOVER" ? "" : "Xərc · "}${esc(x.category)}${x.note ? " · " + esc(x.note) : ""} · <b>${{ PENDING: "gözləyir", APPROVED: "təsdiqlənib", REJECTED: "rədd" }[x.status]}</b>
+            <span class="faint"> · yazıb: ${esc(x.created_by ?? "—")} ${fmtDateTime(x.created_at)}${x.decided_by ? ` · ${x.status === "REJECTED" ? "rədd edib" : "təsdiqləyib"}: ${esc(x.decided_by)} ${fmtDateTime(x.decided_at)}` : ""}</span></span>
           <span class="mono">${fmtMoney(x.amount)} ${x.status === "PENDING" && d.can_approve && !st ? `<button class="link" data-exp="${x.id}" data-ok="1">təsdiqlə</button> <button class="link muted" data-exp="${x.id}" data-ok="0">rədd et</button>` : ""}
             ${x.status !== "PENDING" && d.can_approve && !st ? `<button class="link muted" data-exp="${x.id}" data-ok="${x.status === "APPROVED" ? "0" : "1"}">${x.status === "APPROVED" ? "ləğv et" : "təsdiqlə"}</button>` : ""}</span></div>`).join("")}
       </details>` : ""}
@@ -135,7 +137,7 @@ async function detail(root, ctx, shiftId) {
           <button class="btn ghost sm" data-pay="CARD" data-emp="${e.employee_id}">+ Kart</button>
           <button class="btn ghost sm" data-pay="COUPON" data-emp="${e.employee_id}">+ Talon</button>
           <button class="btn ghost sm" data-pay="CREDIT" data-emp="${e.employee_id}">+ Nisyə</button>
-          <button class="btn ghost sm" data-expense="${e.employee_id}">+ Xərc</button>
+          <button class="btn ghost sm" data-expense="${e.employee_id}">+ Xərc / təhvil</button>
           ${closed ? `<button class="btn success sm" data-confirm="${e.employee_id}">Təhvil al və təsdiqlə</button>` : ""}
         </div>`}
     </div>`;
@@ -205,7 +207,7 @@ function payDialog(d, shiftId, empId, kind, done) {
   formModal(`${PAY_KIND[kind]} — ${emp.name}`, `
     ${kind !== "CARD" ? `
       <label class="field"><span class="label">Müştəri</span><select class="input" name="customer_id" id="cust" required>
-        <option value="">— seçin —</option>${d.customers.map((c) => `<option value="${c.id}">${esc(c.name)}${c.voen ? " · " + esc(c.voen) : ""}</option>`).join("")}
+        <option value="">— seçin —</option>${d.customers.filter((c) => (kind === "COUPON" ? c.is_coupon : c.is_credit) !== false).map((c) => `<option value="${c.id}">${esc(c.name)}${c.voen ? " · " + esc(c.voen) : ""}</option>`).join("")}
         <option value="__new">+ Yeni müştəri</option></select></label>
       <div id="newc" class="hidden form-grid">
         <label class="field"><span class="label">Müştərinin adı</span><input class="input" name="new_name"></label>
@@ -232,14 +234,20 @@ function payDialog(d, shiftId, empId, kind, done) {
       </div>` : `<label class="field"><span class="label">POS çek nömrəsi (istəyə görə)</span><input class="input" name="reference"></label>`}
     <label class="field"><span class="label">Qeyd</span><input class="input" name="note"></label>
     ${kind === "CREDIT" ? notice("info", "Nisyə işçinin nağd təhvilindən çıxılır və müştərinin hesabına borc kimi yazılır. Ay sonu müştəri səhifəsində satış qaiməsinə düşür.") : ""}`,
-    async (v) => {
+    async (v, body) => {
       let customer = v.customer_id;
-      if (customer === "__new") customer = await rpc("api_customer_save", { p_data: { name: v.new_name, voen: v.new_voen } });
+      if (customer === "__new") {
+        customer = await rpc("api_customer_save", { p_data: { name: v.new_name, voen: v.new_voen, is_coupon: kind === "COUPON", is_credit: kind === "CREDIT" } });
+        $("#cust", body).insertAdjacentHTML("afterbegin", `<option value="${customer}">${esc(v.new_name)}</option>`); $("#cust", body).value = customer;
+      }
       const lit = kind !== "CARD" && v.mode === "L";
-      await rpc("api_payment_save", { p_shift: shiftId, p_data: {
+      const data = {
         employee_id: empId, kind, customer_id: customer || null, reference: v.reference, note: v.note,
         amount: lit ? null : v.amount, fuel_type_id: lit ? v.fuel_type_id : null, liters: lit ? v.liters : null, period_id: lit ? (v.period_id || null) : null,
-        plate: v.plate, driver_name: v.driver_name, taken_at: v.taken_at ? v.taken_at + ":00+04:00" : null } });
+        plate: v.plate, driver_name: v.driver_name, taken_at: v.taken_at ? v.taken_at + ":00+04:00" : null };
+      // nisyədə müştərinin borc limiti keçilirsə — rəhbər yerində təsdiqləyir
+      await withLimit({ can: (p) => p === "customer.limit_override" && d.can_override },
+        (approval) => rpc("api_payment_save", { p_shift: shiftId, p_data: { ...data, approval } }));
       toast("Yazıldı"); done();
     },
     (f, body) => {
@@ -261,14 +269,51 @@ function payDialog(d, shiftId, empId, kind, done) {
     });
 }
 
+// Növbə xərci — təyinat üzrə. Hamısı işçinin təhvil məbləğindən çıxılır; hesablaşma təsdiqlənəndə hər biri Xəzinəyə öz təyinatı ilə düşür.
+const EXP_PURPOSE = [
+  ["CATEGORY", "Xərc (kateqoriya üzrə)"], ["ADVANCE", "İşçiyə avans"], ["CUSTOMER", "Müştəriyə ödəniş"],
+  ["SUPPLIER", "Təchizatçıya ödəniş"], ["HANDOVER", "Kassaya təhvil verildi"],
+];
+const EXP_HINT = {
+  CATEGORY: "Xəzinədə seçilmiş xərc kateqoriyası (kommunal, təmir ...) üzrə görünür.",
+  ADVANCE: "Məbləğ seçilən işçinin hesabına avans kimi yazılır və ay sonu maaş hesablamasında tutulma kimi görünür.",
+  CUSTOMER: "Müştəriyə verilən pul — müştərinin balansı bu qədər azalır (borcu artır / avansı azalır).",
+  SUPPLIER: "Kassadan təchizatçıya ödəniş — təchizatçının əsas borcu bu qədər azalır.",
+  HANDOVER: "Növbə ərzində əsas kassaya verilən nağd pul — işçinin təhvil məbləğindən çıxılır, kassaya gəlir kimi yazılır.",
+};
 function expenseDialog(d, shiftId, empId, done) {
   const emp = d.employees.find((e) => e.employee_id === empId);
-  formModal(`Xərc — ${emp.name}`, `
-    <label class="field"><span class="label">Kateqoriya</span><select class="input" name="category_id" required>${d.categories.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join("")}</select></label>
+  const others = (d.station_employees ?? []).filter((e) => e.id !== empId);
+  formModal(`Xərc / təhvil — ${emp.name}`, `
+    <label class="field"><span class="label">Təyinat</span><select class="input" name="purpose" id="purp">${EXP_PURPOSE.map(([k, l]) => `<option value="${k}">${l}</option>`).join("")}</select></label>
+    <div class="small muted" id="phint" style="margin:-4px 0 10px"></div>
+    <label class="field" data-p="CATEGORY"><span class="label">Kateqoriya</span><select class="input" name="fin_category_id">${d.categories.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join("")}</select></label>
+    <label class="field" data-p="ADVANCE"><span class="label">Avans verilən işçi</span><select class="input" name="target_employee_id"><option value="">— seçin —</option>${others.map((e) => `<option value="${e.id}">${esc(e.name)}</option>`).join("")}</select></label>
+    <label class="field" data-p="CUSTOMER"><span class="label">Müştəri</span><select class="input" name="customer_id"><option value="">— seçin —</option>${d.customers.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join("")}</select></label>
+    <label class="field" data-p="SUPPLIER"><span class="label">Təchizatçı</span><select class="input" name="supplier_id"><option value="">— seçin —</option>${(d.suppliers ?? []).map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join("")}</select></label>
     <label class="field"><span class="label">Məbləğ (₼)</span><input class="input num mono" name="amount" inputmode="decimal" required></label>
-    <label class="field"><span class="label">İzah</span><input class="input" name="note"></label>
-    ${notice("info", "Xərc səlahiyyətli şəxs təsdiqləyəndən sonra hesablaşmaya düşür.")}`,
-    async (v) => { await rpc("api_expense_save", { p_shift: shiftId, p_data: { employee_id: empId, ...v } }); toast("Xərc yazıldı (təsdiq gözləyir)"); done(); });
+    <label class="field"><span class="label">İzah</span><input class="input" name="note" placeholder="Məs.: işıq pulu, avans — 15 dekabr"></label>
+    ${notice("info", "Səlahiyyətli şəxs təsdiqləyəndən sonra hesablaşmaya düşür. Kim, nə vaxt yazdığı və təsdiqlədiyi saxlanılır.")}`,
+    async (v) => {
+      const data = { employee_id: empId, purpose: v.purpose, amount: v.amount, note: v.note };
+      if (v.purpose === "CATEGORY") data.fin_category_id = v.fin_category_id;
+      if (v.purpose === "ADVANCE") data.target_employee_id = v.target_employee_id;
+      if (v.purpose === "CUSTOMER") data.customer_id = v.customer_id;
+      if (v.purpose === "SUPPLIER") data.supplier_id = v.supplier_id;
+      await rpc("api_expense_save", { p_shift: shiftId, p_data: data });
+      toast(v.purpose === "HANDOVER" ? "Kassaya təhvil yazıldı (təsdiq gözləyir)" : "Xərc yazıldı (təsdiq gözləyir)"); done();
+    },
+    (f, body) => {
+      const sync = () => {
+        const p = f.purpose.value;
+        body.querySelectorAll("[data-p]").forEach((el) => {
+          const on = el.dataset.p === p; el.classList.toggle("hidden", !on);
+          const sel = el.querySelector("select"); if (sel) sel.required = on;
+        });
+        $("#phint", body).textContent = EXP_HINT[p];
+      };
+      f.purpose.addEventListener("change", sync); sync();
+    });
 }
 
 function confirmDialog(d, shiftId, e, done) {

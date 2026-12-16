@@ -1,0 +1,19 @@
+/* ═══ Bölmələr arası axıcı keçid (js/app.js → route) ═══ */
+html { scrollbar-gutter: stable; }
+#page { position: relative; }
+.page-view { min-height: calc(100vh - 112px); animation: view-in .14s ease-out; }
+/* Hazırlanan bölmə: yer tutmur, görünmür */
+.page-view.pending { position: absolute; top: 0; left: 0; right: 0; height: 0; min-height: 0; overflow: hidden; opacity: 0; pointer-events: none; animation: none; }
+/* Əvəz olunan bölmə: gözləmə uzananda solğunlaşır ki, rəqəmlərin köhnə olduğu bilinsin */
+.page-view.leaving { animation: view-dim .2s .35s both; }
+@keyframes view-in { from { opacity: .35; } }
+@keyframes view-dim { to { opacity: .45; } }
+/* "Yüklənir…" yalnız gözləmə uzananda görünür */
+.page-view .spinner { animation: spinner-in .2s .35s both; }
+@keyframes spinner-in { from { opacity: 0; } }
+
+#nav-progress { position: fixed; top: 0; left: 0; right: 0; height: 3px; z-index: 70; pointer-events: none; opacity: 0; transition: opacity .2s; background: linear-gradient(90deg, #c98d2e, #f8d283); transform: scaleX(0); transform-origin: 0 50%; }
+#nav-progress.on { opacity: 1; transition-delay: .12s; animation: nav-progress 6s .12s cubic-bezier(.1,.7,.2,1) forwards; }
+@keyframes nav-progress { to { transform: scaleX(.92); } }
+@media (prefers-reduced-motion: reduce) { #nav-progress.on { transform: none; } .page-view.leaving { opacity: .6; } }
+@media print { #nav-progress { display: none; } }

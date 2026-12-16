@@ -22,6 +22,7 @@ const ROUTES = [
   ["/topdan", "Topdan satış", "truck", ["tank.view"], "wholesale"],
   ["/qaimeler", "Alış qaimələri", "truck", ["purchase.manage"], "purchases"],
   ["/xezine", "Xəzinə", "wallet", ["finance.view"], "finance"],
+  ["/hesabatlar", "Hesabatlar", "calc", ["reports.view"], "reports"],
   ["/maas", "Maaş", "calc", ["payroll.manage"], "payroll"],
   ["/musteriler", "Müştərilər", "building", ["customer.view"], "customers"],
   ["/talonlar", "QR talonlar", "ticket", ["coupon.manage"], "coupons"],

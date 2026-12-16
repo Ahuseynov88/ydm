@@ -15,6 +15,7 @@ export const ACTIONS = {
   FIN_INCOME: "Xəzinə: gəlir", FIN_EXPENSE: "Xəzinə: xərc", FIN_TRANSFER: "Xəzinə: köçürmə", FIN_OPENING: "Xəzinə: ilkin qalıq",
   FIN_CUSTOMER_RECEIPT: "Müştəridən ödəniş", FIN_SUPPLIER_PAYMENT: "Təchizatçıya ödəniş", FIN_POS_TO_BANK: "POS → bank", FIN_CANCEL: "Xəzinə: ləğv",
   COUPON_BATCH: "Talon dəsti verildi", COUPON_BATCH_CANCEL: "Talon dəsti ləğv edildi", COUPON_VOID: "Talon ləğv edildi",
+  LIMIT_OVERRIDE: "Müştəri limitinin keçilməsi təsdiqləndi", PURCHASE_ROAD_TAX: "Alış qaimələrində yol vergisi ayrıldı",
   COUPON_REDEEM: "Talonla yanacaq", VEHICLE_FILL: "Avtomobil kartı ilə yanacaq", CARD_RENEW: "Kart yeniləndi",
   SALES_INVOICE: "Satış qaiməsi", SALES_INVOICE_CANCEL: "Satış qaiməsi ləğv edildi",
   DELETE: "Silindi", FIN_CORRECT: "Xəzinə: rəhbər düzəlişi", PURCHASE_CORRECT: "Qaimə düzəlişi", RESTORE: "Arxivdən bərpa", DATA_WIPE: "Məlumat silindi",

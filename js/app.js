@@ -154,8 +154,38 @@ function changePassword() {
 
 // ─── Səhifələr arası keçid ───
 const modules = {};
+const SLOW_MS = 4000;
+let navSeq = 0, shownPath = null;
+
+/** Yuxarıdakı nazik yükləmə xətti (tez açılan bölmədə görünmür — css/kecid.css) */
+function progress(on) {
+  let el = $("#nav-progress");
+  if (!el) { el = document.createElement("div"); el.id = "nav-progress"; el.setAttribute("aria-hidden", "true"); document.body.appendChild(el); }
+  el.classList.toggle("on", on);
+  $("#page")?.setAttribute("aria-busy", String(on));
+}
+
+/** Bölmənin faylı bir dəfə yüklənir; şəbəkə kəsilibsə, bir dəfə də cəhd edilir */
+async function loadPage(name) {
+  if (modules[name]) return modules[name];
+  let m;
+  try { m = await import(`./pages/${name}.js`); }
+  catch { m = await import(`./pages/${name}.js?r=${Date.now()}`); }
+  return (modules[name] ??= m);
+}
+
+/** Girişdən sonra icazəli bölmələrin faylları arxa planda yüklənir ki, klikləyəndə gözləmə olmasın */
+function preloadPages() {
+  if (navigator.connection?.saveData) return;
+  const queue = ROUTES.filter((r) => r[3].some((p) => ctx.can(p))).map((r) => r[4]);
+  const next = () => { const n = queue.shift(); if (n) loadPage(n).catch(() => {}).then(next); };
+  const start = () => { for (let i = 0; i < 4; i++) next(); };
+  "requestIdleCallback" in window ? requestIdleCallback(start, { timeout: 1500 }) : setTimeout(start, 500);
+}
+
 async function route() {
   if (!ctx.user) return;
+  const my = ++navSeq;
   const path = location.hash.replace(/^#/, "").split("?")[0] || "/";
   const base = "/" + (path.split("/")[1] ?? "");
   let r = ROUTES.find((x) => x[0] === base) ?? ROUTES[0];
@@ -167,18 +197,40 @@ async function route() {
   $$(".nav a").forEach((a) => a.classList.toggle("active", a.dataset.path === r[0]));
   const page = $("#page");
   if (!page) return;
+  progress(false);
   if (!allowed) { page.innerHTML = notice("error", "Heç bir bölməyə icazəniz yoxdur. Administratora müraciət edin."); return; }
   if (!ctx.station && !["users", "settings", "audit", "equipment"].includes(r[4])) {
     page.innerHTML = notice("warn", 'Aktiv məntəqə yoxdur. "Avadanlıq → Məntəqələr" bölməsində məntəqə əlavə edin.'); return;
   }
-  page.innerHTML = `<div class="spinner">Yüklənir…</div>`;
+
+  // Yeni bölmə görünməz qatda hazırlanır; hazır olana qədər əvvəlki bölmə ekranda qalır (kliklənmir).
+  // Hər keçidin öz qatı var: gec gələn köhnə cavab yeni bölmənin üstünə yazıla bilmir.
+  const view = document.createElement("div");
+  view.className = "page-view pending";
+  view.innerHTML = `<div class="spinner">Yüklənir…</div>`;
+  [...page.children].forEach((el) => { if (el.classList.contains("pending")) el.remove(); else { el.inert = true; el.classList.add("leaving"); } });
+  page.prepend(view);
+  const show = () => {
+    if (!view.classList.contains("pending") || !view.isConnected) return;
+    [...page.children].forEach((el) => { if (el !== view) el.remove(); });
+    view.classList.remove("pending");
+    if (shownPath !== path) window.scrollTo(0, 0); // eyni bölmə yenilənəndə yerində qalır
+    shownPath = path;
+  };
+  if (page.children.length === 1) show();
+  progress(true);
+  const slow = setTimeout(show, SLOW_MS); // server çox gecikirsə, köhnə rəqəmlər ekranda qalmasın
   try {
-    modules[r[4]] ??= await import(`./pages/${r[4]}.js`);
-    await modules[r[4]].render(page, ctx, path);
+    const m = await loadPage(r[4]);
+    if (my !== navSeq) return;
+    await m.render(view, ctx, path);
   } catch (err) {
     if (err instanceof ApiError && err.status === 401) return;
     console.error(err);
-    page.innerHTML = notice("error", err.message || "Səhifə açılmadı");
+    view.innerHTML = notice("error", err.message || "Səhifə açılmadı");
+  } finally {
+    clearTimeout(slow);
+    if (my === navSeq) { show(); progress(false); }
   }
 }
 window.addEventListener("hashchange", () => { if (location.hash.startsWith("#/qr/")) location.reload(); else route(); });
@@ -198,6 +250,7 @@ async function boot() {
     ctx.station = ctx.stations.find((x) => x.id === saved) ?? ctx.stations[0] ?? null;
     renderShell();
     route();
+    preloadPages();
     import("./autobackup.js").then((m) => m.startAutoBackup(ctx.can("backup.manage"))).catch(() => {});
   } catch (err) {
     if (err instanceof ApiError && err.status === 401) { session.token = null; renderLogin(); }
@@ -211,7 +264,10 @@ export async function reloadStations() {
   ctx.stations = s.stations;
   if (!ctx.stations.some((x) => x.id === ctx.station?.id)) ctx.station = ctx.stations[0] ?? null;
   const sel = $("#station-sel");
-  renderShell(); route();
+  const current = $("#page")?.querySelector(".page-view:not(.pending)");
+  renderShell();
+  if (current) $("#page").append(current);
+  route();
   return sel;
 }
 
